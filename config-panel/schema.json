@@ -1,0 +1,151 @@
+{
+  "env_file": "armino_ai_coding.env",
+  "title": "ARMINO AI 编码配置",
+  "title_en": "ARMINO AI Coding Config",
+  "subtitle": "工作空间根目录的 armino_ai_coding.env 是 AI 辅助 ARMINO 开发的共享配置（芯片、工程、烧录、看日志等）。留空表示保存时不修改该项；已填写项会增量写回并保留原注释。",
+  "subtitle_en": "The armino_ai_coding.env file in your workspace root is the shared AI-assisted ARMINO development config (chip, project, flash, log, etc.). Leave a field blank to keep its current value on save; filled fields are written incrementally and existing comments are preserved.",
+  "groups": [
+    {
+      "id": "chip",
+      "title": "芯片",
+      "title_en": "Chip",
+      "fields": [
+        {
+          "key": "CHIP",
+          "label": "目标芯片",
+          "label_en": "Target chip",
+          "type": "select",
+          "options": ["", "bk7258", "bk7259"],
+          "required": true,
+          "help": "必选。决定编译/烧录的目标芯片，以及固件产物目录 build/<chip>/。",
+          "help_en": "Required. Sets the target chip for build and flash, and the firmware output path build/<chip>/.",
+          "note": "切换芯片后，需重新下载或指向对应 SDK 并重新创建工程；选错会导致编译与烧录目标不一致。",
+          "note_en": "After switching chips, re-download or point to the matching SDK and recreate the project; a wrong choice makes build and flash target the wrong chip."
+        }
+      ]
+    },
+    {
+      "id": "sdk",
+      "title": "SDK / 工程",
+      "title_en": "SDK / Project",
+      "fields": [
+        {
+          "key": "SDK_DIR",
+          "label": "SDK 根目录",
+          "label_en": "SDK root directory",
+          "type": "path",
+          "help": "SDK 源码根目录的绝对路径，例如 <workspace>/bk_avdk_smp_sdk。首次使用或更换 SDK 时需填写；已与当前路径一致时可留空不修改。",
+          "help_en": "Absolute path to the SDK source root, e.g. <workspace>/bk_avdk_smp_sdk. Fill in on first use or when changing SDK; leave blank to keep the current value."
+        },
+        {
+          "key": "SOLUTION_DIR",
+          "label": "方案目录名",
+          "label_en": "Solution directory",
+          "type": "text",
+          "help": "工作空间下的方案目录名，例如 solution（对应 <workspace>/solution/）。",
+          "help_en": "Solution folder name under the workspace, e.g. solution (maps to <workspace>/solution/)."
+        },
+        {
+          "key": "CURRENT_PROJECT",
+          "label": "当前工程名",
+          "label_en": "Current project",
+          "type": "text",
+          "help": "工程目录名，位于 <workspace>/<方案目录>/projects/ 下，例如 hello_world。",
+          "help_en": "Project folder name under <workspace>/<solution>/projects/, e.g. hello_world."
+        },
+        {
+          "key": "SDK_TAG",
+          "label": "SDK 版本 TAG",
+          "label_en": "SDK version TAG",
+          "type": "text",
+          "advanced": true,
+          "readonly": true,
+          "help": "下载 SDK 时自动写入。",
+          "help_en": "Read-only, for reference only. Updated automatically when you download the SDK."
+        }
+      ]
+    },
+    {
+      "id": "bkfil",
+      "title": "BKFIL 连接",
+      "title_en": "BKFIL Connection",
+      "subtitle": "BKFIL 是 Beken 桌面烧录工具，烧录与看日志都通过它连接板子。使用前请在本机或远程 PC 安装并启动 BKFIL（版本≥v4.1.3）。",
+      "subtitle_en": "BKFIL is Beken's desktop flash tool; both flashing and serial log go through it. Install and start BKFIL (version≥v4.1.3) on this PC or the remote PC before use.",
+      "fields": [
+        {
+          "key": "BKFIL_MODE",
+          "label": "连接模式",
+          "label_en": "Connection mode",
+          "type": "select",
+          "options": ["", "local", "remote"],
+          "required": true,
+          "help": "local：板子接在本机，BKFIL 也运行在本机。remote：板子接在另一台电脑，BKFIL 运行在那台电脑上（需填远程主机地址）。烧录与看日志共用此设置。",
+          "help_en": "local: board and BKFIL are on this PC. remote: board is on another PC where BKFIL runs (remote host required). Shared by flash and log."
+        },
+        {
+          "key": "BKFIL_PORT",
+          "label": "板子串口",
+          "label_en": "Board serial port",
+          "type": "text",
+          "required": true,
+          "help": "板子所接串口在 BKFIL 所在电脑上的名称。Windows 如 COM8，Linux 如 /dev/ttyUSB0。看日志默认复用此串口。",
+          "help_en": "Serial port name on the PC running BKFIL. e.g. COM8 on Windows, /dev/ttyUSB0 on Linux. Log reuses this port by default."
+        },
+        {
+          "key": "BKFIL_REMOTE_HOST",
+          "label": "远程主机地址",
+          "label_en": "Remote host",
+          "type": "text",
+          "required": true,
+          "visible_when": { "key": "BKFIL_MODE", "in": ["remote"] },
+          "help": "运行 BKFIL 且板子所接的那台电脑的 IP 或主机名。请确认 BKFIL 已启动，且防火墙放行端口 17631。",
+          "help_en": "IP or hostname of the PC running BKFIL with the board attached. Ensure BKFIL is running and port 17631 is allowed through the firewall."
+        }
+      ]
+    },
+    {
+      "id": "flash",
+      "title": "烧录",
+      "title_en": "Flash",
+      "subtitle": "板子串口与 BKFIL 连接方式请在「BKFIL 连接」分组配置；此处仅烧录专用参数。",
+      "subtitle_en": "Configure the board serial port and BKFIL connection under BKFIL Connection; this section is for flash-only options.",
+      "fields": [
+        {
+          "key": "FLASH_BAUDRATE",
+          "label": "下载波特率",
+          "label_en": "Download baud rate",
+          "type": "number",
+          "default": "1500000",
+          "help": "烧录固件时的下载波特率，默认 1500000。一般保持默认即可；烧录失败时可尝试调低。",
+          "help_en": "Baud rate used while downloading firmware during flash; default 1500000. Usually leave as default; try lowering if flash fails."
+        }
+      ]
+    },
+    {
+      "id": "log",
+      "title": "日志",
+      "title_en": "Log",
+      "subtitle": "此处为看日志的环境配置。日志过滤、保存路径、命令行结束符等由 AI 按调试场景临时指定，不在此面板配置。",
+      "subtitle_en": "Environment settings for serial log. Log filters, save path, and line endings are set per session by AI and are not configured here.",
+      "fields": [
+        {
+          "key": "LOG_PORT",
+          "label": "日志串口（可选）",
+          "label_en": "Log serial port (optional)",
+          "type": "text",
+          "help": "仅当看日志与烧录不是同一路串口时填写；留空则使用「BKFIL 连接」中的板子串口。",
+          "help_en": "Fill only if log uses a different port than flash; leave blank to use the board serial port from BKFIL Connection."
+        },
+        {
+          "key": "LOG_BAUDRATE",
+          "label": "日志波特率",
+          "label_en": "Log baud rate",
+          "type": "number",
+          "default": "115200",
+          "help": "设备正常运行时串口打印的波特率，默认 115200。与烧录下载波特率（1500000）不同，一般无需修改。",
+          "help_en": "Baud rate for normal runtime serial output; default 115200. Different from the flash download rate (1500000); usually no change needed."
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,593 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Armino 工程配置</title>
+<style>
+  :root {
+    --bg: #0f1115;
+    --panel: #181b22;
+    --panel-2: #1f232c;
+    --border: #2a2f3a;
+    --text: #e6e9ef;
+    --muted: #9aa4b2;
+    --accent: #4c8dff;
+    --accent-2: #3a7bff;
+    --accent-soft: rgba(76, 141, 255, 0.12);
+    --accent-border: rgba(76, 141, 255, 0.38);
+    --ok: #35c07f;
+    --ok-soft: rgba(53, 192, 127, 0.1);
+    --ok-border: rgba(53, 192, 127, 0.35);
+    --err: #ff6b6b;
+    --err-soft: rgba(255, 107, 107, 0.1);
+    --err-border: rgba(255, 107, 107, 0.35);
+    --radius: 10px;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+      "Microsoft YaHei", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.5;
+  }
+  .wrap { max-width: 860px; margin: 0 auto; padding: 28px 20px 96px; }
+  header { position: relative; }
+  header h1 { margin: 0 0 6px; font-size: 22px; }
+  header p { margin: 0; color: var(--muted); font-size: 13px; }
+  .envpath {
+    margin-top: 10px; font-size: 12px; color: var(--muted);
+    background: var(--panel-2); border: 1px solid var(--border);
+    border-radius: 6px; padding: 6px 10px; word-break: break-all;
+  }
+  .lang {
+    position: absolute; top: 0; right: 0;
+    display: flex; border: 1px solid var(--border); border-radius: 999px;
+    overflow: hidden; background: var(--panel);
+  }
+  .lang button {
+    border: none; background: transparent; color: var(--muted);
+    padding: 5px 12px; cursor: pointer; font-size: 12px;
+  }
+  .lang button.active { background: var(--accent); color: #fff; }
+  .tabs { display: flex; gap: 8px; margin: 20px 0 16px; flex-wrap: wrap; }
+  .tab {
+    padding: 7px 14px; border-radius: 999px; border: 1px solid var(--border);
+    background: var(--panel); color: var(--muted); cursor: pointer;
+    font-size: 13px; user-select: none;
+  }
+  .tab.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .group { display: none; }
+  .group.active { display: block; }
+  .card {
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 18px 18px 6px; margin-bottom: 16px;
+  }
+  .field { margin-bottom: 16px; }
+  .field label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 5px; }
+  .field .key { color: var(--muted); font-weight: 400; font-size: 11px; margin-left: 6px; }
+  .field .help { color: var(--muted); font-size: 12px; margin: 4px 0 0; }
+  .group-help { color: var(--muted); font-size: 13px; margin: 0 0 14px; padding-bottom: 12px; line-height: 1.5; border-bottom: 1px solid var(--border); }
+  .field .note { color: #d9a441; font-size: 12px; margin: 4px 0 0; }
+  input, select {
+    width: 100%; padding: 9px 11px; border-radius: 8px;
+    border: 1px solid var(--border); background: var(--panel-2);
+    color: var(--text); font-size: 14px; outline: none;
+  }
+  input:focus, select:focus { border-color: var(--accent); }
+  input:read-only { opacity: .6; cursor: not-allowed; }
+  .required-star { color: var(--err); margin-left: 3px; }
+  .invalid input { border-color: var(--err); }
+  .field-err { color: var(--err); font-size: 12px; margin-top: 4px; display: none; }
+  .invalid .field-err { display: block; }
+  .adv-toggle {
+    background: none; border: none; color: var(--accent); cursor: pointer;
+    font-size: 12px; padding: 0; margin: 2px 0 12px;
+  }
+  .advanced { display: none; }
+  .advanced.show { display: block; }
+  .bar {
+    position: fixed; left: 0; right: 0; bottom: 0;
+    background: rgba(15,17,21,.94); border-top: 1px solid var(--border);
+    padding: 12px 20px; display: flex; align-items: center; gap: 12px;
+    justify-content: flex-end; backdrop-filter: blur(6px);
+  }
+  .bar .status { margin-right: auto; font-size: 13px; color: var(--muted); }
+  .bar .status.ok { color: var(--ok); }
+  .bar .status.err { color: var(--err); }
+  button.btn {
+    padding: 9px 18px; border-radius: 8px; border: 1px solid var(--border);
+    background: var(--panel-2); color: var(--text); cursor: pointer; font-size: 14px;
+    transition: background .15s ease, border-color .15s ease, color .15s ease;
+  }
+  button.btn:hover:not(:disabled) {
+    background: #252932;
+    border-color: #3a4150;
+  }
+  button.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.btn.primary:hover:not(:disabled) { background: var(--accent-2); border-color: var(--accent-2); }
+  button.btn.secondary {
+    background: var(--accent-soft);
+    border-color: var(--accent-border);
+    color: #b8d0ff;
+    font-weight: 500;
+  }
+  button.btn.secondary:hover:not(:disabled) {
+    background: rgba(76, 141, 255, 0.2);
+    border-color: rgba(76, 141, 255, 0.55);
+    color: #d4e4ff;
+  }
+  button.btn:disabled { opacity: .5; cursor: not-allowed; }
+  .loading { color: var(--muted); padding: 40px 0; text-align: center; }
+  .group-actions {
+    margin: 18px 0 10px; padding-top: 16px;
+    border-top: 1px solid var(--border);
+    display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-start;
+  }
+  .test-result {
+    flex: 1 1 100%; font-size: 13px; padding: 10px 12px; border-radius: 8px;
+    border: 1px solid var(--border); background: var(--panel-2); line-height: 1.5;
+  }
+  .test-result.ok {
+    border-color: var(--ok-border);
+    background: var(--ok-soft);
+    color: #6ee0a8;
+  }
+  .test-result.err {
+    border-color: var(--err-border);
+    background: var(--err-soft);
+    color: #ff9a9a;
+  }
+  .test-result.muted { color: var(--muted); background: rgba(154, 164, 178, 0.06); }
+  .test-result .detail { color: var(--muted); font-size: 12px; margin-top: 4px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="lang" id="lang">
+      <button type="button" data-lang="zh">中文</button>
+      <button type="button" data-lang="en">EN</button>
+    </div>
+    <h1 id="title">Armino 工程配置</h1>
+    <p id="subtitle"></p>
+    <div class="envpath" id="envpath"></div>
+  </header>
+  <div class="tabs" id="tabs"></div>
+  <form id="form">
+    <div id="groups"><div class="loading" id="loading">加载中…</div></div>
+  </form>
+</div>
+<div class="bar">
+  <span class="status" id="status"></span>
+  <button type="button" class="btn" id="cancelBtn"></button>
+  <button type="button" class="btn primary" id="saveBtn"></button>
+</div>
+
+<script>
+let SCHEMA = null;
+let VALUES = {};
+let CURRENT_GROUP = null;
+let ENV_FILE = "";
+
+// ---- i18n: 界面固定文案 ----
+const UI = {
+  zh: {
+    docTitle: "Armino 工程配置",
+    loading: "加载中…",
+    statusDefault: '留空的字段表示"不修改"（保留 env 中已有值）。',
+    cancelBtn: "稍后再说",
+    saveBtn: "保存配置",
+    envFile: "配置文件：",
+    notSet: "（不设置）",
+    pleaseSelect: "请选择…",
+    defaultPrefix: "默认 ",
+    notePrefix: "注意：",
+    advShow: "显示高级字段（自动写入，通常无需修改）",
+    advHide: "隐藏高级字段",
+    fieldRequired: "此项为必填",
+    reqTip: "请填写必填项（标 * 的字段）",
+    saving: "保存中…",
+    savedN: function (n) { return "已保存 " + n + " 项，可关闭此页面返回。"; },
+    savedNone: "无改动，可关闭此页面返回。",
+    saveFail: "保存失败",
+    saveFailE: function (e) { return "保存失败：" + e; },
+    cancelled: "已取消，可关闭此页面。",
+    loadFailE: function (e) { return "加载失败：" + e; },
+    bkfilTestBtn: "测试 BKFIL 连接",
+    bkfilTesting: "正在测试…",
+    bkfilTestOk: function (d) {
+      var caps = [];
+      if (d.checks && d.checks.flash) caps.push("烧录");
+      if (d.checks && d.checks.serial_log) caps.push("日志");
+      var portTip = d.port_configured
+        ? ("板子串口：" + d.port)
+        : "板子串口尚未填写（连接正常，保存前请补全 BKFIL_PORT）";
+      return "BKFIL 连接正常（" + d.api_url + "）。可用能力：" + caps.join("、") + "。" + portTip;
+    },
+    bkfilTestErr: {
+      MISSING_MODE: "请先选择连接模式（local / remote）。",
+      MISSING_REMOTE_HOST: "remote 模式请填写远程主机地址。",
+      INVALID_MODE: "连接模式无效，仅支持 local 或 remote。",
+      UNREACHABLE: function (d) {
+        return "无法连接 BKFIL（" + (d.api_url || "") + "）。请确认 BKFIL 已启动（≥4.1.3），"
+          + (d.mode === "remote" ? "远程 IP 正确且防火墙放行 17631。" : "本机 BKFIL 桌面程序已运行。");
+      },
+      UNAVAILABLE: function (d) {
+        return "BKFIL 已响应但能力不可用" + (d.detail ? "：" + d.detail : "。")
+          + " 请确认 BKFIL ≥ 4.1.3 且已完全启动。";
+      },
+      CAPABILITY_MISSING: function (d) {
+        return "BKFIL 已连接，但缺少能力：" + ((d.missing || []).join("、")) + "。请升级 BKFIL ≥ 4.1.3。";
+      },
+      HTTP_ERROR: function (d) { return "BKFIL 返回错误：" + (d.detail || "HTTP 错误"); },
+      INVALID_RESPONSE: "BKFIL 返回了无法解析的响应。",
+    },
+  },
+  en: {
+    docTitle: "Armino Project Config",
+    loading: "Loading…",
+    statusDefault: 'Leaving a field blank means "keep unchanged" (existing env value is preserved).',
+    cancelBtn: "Later",
+    saveBtn: "Save config",
+    envFile: "Config file: ",
+    notSet: "(not set)",
+    pleaseSelect: "Please select…",
+    defaultPrefix: "Default ",
+    notePrefix: "Note: ",
+    advShow: "Show advanced fields (auto-written, usually no need to edit)",
+    advHide: "Hide advanced fields",
+    fieldRequired: "This field is required",
+    reqTip: "Please fill in the required fields (marked with *)",
+    saving: "Saving…",
+    savedN: function (n) { return "Saved " + n + " item(s). You can close this page."; },
+    savedNone: "No changes. You can close this page.",
+    saveFail: "Save failed",
+    saveFailE: function (e) { return "Save failed: " + e; },
+    cancelled: "Cancelled. You can close this page.",
+    loadFailE: function (e) { return "Load failed: " + e; },
+    bkfilTestBtn: "Test BKFIL connection",
+    bkfilTesting: "Testing…",
+    bkfilTestOk: function (d) {
+      var caps = [];
+      if (d.checks && d.checks.flash) caps.push("flash");
+      if (d.checks && d.checks.serial_log) caps.push("log");
+      var portTip = d.port_configured
+        ? ("Board port: " + d.port)
+        : "Board serial port not set yet (connection OK; fill BKFIL_PORT before saving).";
+      return "BKFIL connection OK (" + d.api_url + "). Capabilities: " + caps.join(", ") + ". " + portTip;
+    },
+    bkfilTestErr: {
+      MISSING_MODE: "Select connection mode (local / remote) first.",
+      MISSING_REMOTE_HOST: "Remote mode requires the remote host address.",
+      INVALID_MODE: "Invalid connection mode; only local or remote is supported.",
+      UNREACHABLE: function (d) {
+        return "Cannot reach BKFIL (" + (d.api_url || "") + "). Ensure BKFIL is running (≥4.1.3)"
+          + (d.mode === "remote" ? ", remote IP is correct, and port 17631 is allowed." : " on this PC.");
+      },
+      UNAVAILABLE: function (d) {
+        return "BKFIL responded but capabilities are unavailable"
+          + (d.detail ? ": " + d.detail : ".") + " Ensure BKFIL ≥ 4.1.3 is fully started.";
+      },
+      CAPABILITY_MISSING: function (d) {
+        return "BKFIL connected but missing capabilities: " + ((d.missing || []).join(", "))
+          + ". Upgrade BKFIL to ≥ 4.1.3.";
+      },
+      HTTP_ERROR: function (d) { return "BKFIL error: " + (d.detail || "HTTP error"); },
+      INVALID_RESPONSE: "BKFIL returned an unparseable response.",
+    },
+  },
+};
+
+let LANG = detectLang();
+
+function detectLang() {
+  try {
+    const saved = localStorage.getItem("armino_panel_lang");
+    if (saved === "zh" || saved === "en") return saved;
+  } catch (e) {}
+  const nav = (navigator.language || navigator.userLanguage || "en").toLowerCase();
+  return nav.indexOf("zh") === 0 ? "zh" : "en";
+}
+
+function ui(key) { return UI[LANG][key]; }
+
+// schema 字段的多语言取值：优先 <prop>_<lang>，回退基础值
+function tr(obj, prop) {
+  if (!obj) return "";
+  const v = obj[prop + "_" + LANG];
+  return (v != null && v !== "") ? v : (obj[prop] != null ? obj[prop] : "");
+}
+
+function el(tag, attrs, children) {
+  const e = document.createElement(tag);
+  if (attrs) for (const k in attrs) {
+    if (k === "class") e.className = attrs[k];
+    else if (k === "text") e.textContent = attrs[k];
+    else e.setAttribute(k, attrs[k]);
+  }
+  (children || []).forEach(c => e.appendChild(c));
+  return e;
+}
+
+function fieldVisible(field) {
+  const cond = field.visible_when;
+  if (!cond) return true;
+  const cur = getInputValue(cond.key);
+  return (cond.in || []).indexOf(cur) !== -1;
+}
+
+function getInputValue(key) {
+  const inp = document.querySelector('[data-key="' + key + '"]');
+  return inp ? inp.value : (VALUES[key] || "");
+}
+
+function buildField(field) {
+  const wrap = el("div", { class: "field", "data-field-key": field.key });
+  const label = el("label", {}, [
+    document.createTextNode(tr(field, "label") || field.key),
+  ]);
+  if (field.required) label.appendChild(el("span", { class: "required-star", text: "*" }));
+  label.appendChild(el("span", { class: "key", text: field.key }));
+  wrap.appendChild(label);
+
+  let input;
+  const val = VALUES[field.key] != null ? VALUES[field.key] : (field.default || "");
+  if (field.type === "select") {
+    input = el("select", { "data-key": field.key });
+    (field.options || []).forEach(opt => {
+      const emptyText = field.required ? ui("pleaseSelect") : ui("notSet");
+      const o = el("option", { value: opt, text: opt === "" ? emptyText : opt });
+      if (opt === val) o.selected = true;
+      input.appendChild(o);
+    });
+  } else {
+    input = el("input", {
+      type: field.type === "number" ? "number" : "text",
+      "data-key": field.key,
+      value: val,
+      placeholder: field.default ? (ui("defaultPrefix") + field.default) : "",
+    });
+    if (field.readonly) input.readOnly = true;
+  }
+  input.addEventListener("input", onInputChange);
+  input.addEventListener("change", onInputChange);
+  wrap.appendChild(input);
+
+  const help = tr(field, "help");
+  if (help) wrap.appendChild(el("p", { class: "help", text: help }));
+  const note = tr(field, "note");
+  if (note) wrap.appendChild(el("p", { class: "note", text: ui("notePrefix") + note }));
+  wrap.appendChild(el("div", { class: "field-err", text: ui("fieldRequired") }));
+  return wrap;
+}
+
+function onInputChange() {
+  refreshVisibility();
+}
+
+function refreshVisibility() {
+  document.querySelectorAll("[data-field-key]").forEach(node => {
+    const key = node.getAttribute("data-field-key");
+    const field = findField(key);
+    if (!field) return;
+    node.style.display = fieldVisible(field) ? "" : "none";
+  });
+}
+
+function findField(key) {
+  for (const g of SCHEMA.groups) for (const f of g.fields) if (f.key === key) return f;
+  return null;
+}
+
+function render() {
+  document.documentElement.lang = LANG === "zh" ? "zh-CN" : "en";
+  document.title = tr(SCHEMA, "title") || ui("docTitle");
+  document.getElementById("title").textContent = tr(SCHEMA, "title") || ui("docTitle");
+  document.getElementById("subtitle").textContent = tr(SCHEMA, "subtitle") || "";
+  document.getElementById("cancelBtn").textContent = ui("cancelBtn");
+  document.getElementById("saveBtn").textContent = ui("saveBtn");
+  document.getElementById("envpath").textContent = ENV_FILE ? (ui("envFile") + ENV_FILE) : "";
+  document.querySelectorAll("#lang button").forEach(b =>
+    b.classList.toggle("active", b.dataset.lang === LANG));
+
+  const tabs = document.getElementById("tabs");
+  const groups = document.getElementById("groups");
+  tabs.innerHTML = "";
+  groups.innerHTML = "";
+
+  SCHEMA.groups.forEach((group, idx) => {
+    const isActive = CURRENT_GROUP ? group.id === CURRENT_GROUP : idx === 0;
+    const tab = el("div", { class: "tab" + (isActive ? " active" : ""), text: tr(group, "title") });
+    tab.addEventListener("click", () => activateGroup(group.id));
+    tab.dataset.group = group.id;
+    tabs.appendChild(tab);
+
+    const card = el("div", { class: "card" });
+    const groupHelp = tr(group, "subtitle");
+    if (groupHelp) card.appendChild(el("p", { class: "help group-help", text: groupHelp }));
+    const advWrap = el("div", { class: "advanced" });
+    let hasAdvanced = false;
+    group.fields.forEach(f => {
+      const node = buildField(f);
+      if (f.advanced) { advWrap.appendChild(node); hasAdvanced = true; }
+      else card.appendChild(node);
+    });
+    if (hasAdvanced) {
+      const toggle = el("button", { type: "button", class: "adv-toggle", text: ui("advShow") });
+      toggle.addEventListener("click", () => {
+        advWrap.classList.toggle("show");
+        toggle.textContent = advWrap.classList.contains("show") ? ui("advHide") : ui("advShow");
+      });
+      card.appendChild(toggle);
+      card.appendChild(advWrap);
+    }
+    if (group.id === "bkfil") {
+      const actions = el("div", { class: "group-actions" });
+      const testBtn = el("button", { type: "button", class: "btn secondary", id: "bkfilTestBtn", text: ui("bkfilTestBtn") });
+      const testResult = el("div", {
+        class: "test-result muted",
+        id: "bkfilTestResult",
+        text: "",
+        style: "display:none",
+      });
+      testBtn.addEventListener("click", testBkfil);
+      actions.appendChild(testBtn);
+      actions.appendChild(testResult);
+      card.appendChild(actions);
+    }
+    const section = el("div", { class: "group" + (isActive ? " active" : "") });
+    section.dataset.group = group.id;
+    section.appendChild(card);
+    groups.appendChild(section);
+  });
+
+  refreshVisibility();
+  const focus = SCHEMA._focus || CURRENT_GROUP;
+  if (focus) activateGroup(focus);
+  else if (SCHEMA.groups[0]) CURRENT_GROUP = SCHEMA.groups[0].id;
+}
+
+function activateGroup(id) {
+  CURRENT_GROUP = id;
+  document.querySelectorAll(".tab").forEach(t =>
+    t.classList.toggle("active", t.dataset.group === id));
+  document.querySelectorAll(".group").forEach(s =>
+    s.classList.toggle("active", s.dataset.group === id));
+}
+
+function switchLang(lang) {
+  if (lang === LANG || !UI[lang]) return;
+  // 保留用户当前已输入但未保存的值
+  VALUES = Object.assign({}, VALUES, collectValues());
+  LANG = lang;
+  try { localStorage.setItem("armino_panel_lang", lang); } catch (e) {}
+  SCHEMA._focus = null;
+  render();
+  setStatus(ui("statusDefault"), "");
+}
+
+function collectValues() {
+  const out = {};
+  document.querySelectorAll("[data-key]").forEach(inp => {
+    out[inp.getAttribute("data-key")] = inp.value.trim();
+  });
+  return out;
+}
+
+function validate(vals) {
+  let ok = true;
+  document.querySelectorAll("[data-field-key]").forEach(node => {
+    const key = node.getAttribute("data-field-key");
+    const field = findField(key);
+    node.classList.remove("invalid");
+    if (!field || !field.required || !fieldVisible(field)) return;
+    if (!vals[key]) { node.classList.add("invalid"); ok = false; }
+  });
+  return ok;
+}
+
+function setStatus(msg, cls) {
+  const s = document.getElementById("status");
+  s.textContent = msg;
+  s.className = "status" + (cls ? " " + cls : "");
+}
+
+function bkfilTestMessage(data) {
+  if (data.ok) return ui("bkfilTestOk")(data);
+  const errMap = UI[LANG].bkfilTestErr || {};
+  const entry = errMap[data.code];
+  if (typeof entry === "function") return entry(data);
+  if (entry) return entry;
+  return data.detail || data.code || ui("saveFail");
+}
+
+function setBkfilTestResult(msg, ok) {
+  const node = document.getElementById("bkfilTestResult");
+  if (!node) return;
+  node.style.display = msg ? "" : "none";
+  node.textContent = msg;
+  node.className = "test-result" + (ok === true ? " ok" : ok === false ? " err" : " muted");
+}
+
+async function testBkfil() {
+  const btn = document.getElementById("bkfilTestBtn");
+  if (btn) btn.disabled = true;
+  setBkfilTestResult(ui("bkfilTesting"), null);
+  try {
+    const resp = await fetch("/api/test-bkfil", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ values: collectValues() }),
+    });
+    const data = await resp.json();
+    setBkfilTestResult(bkfilTestMessage(data), data.ok);
+  } catch (e) {
+    setBkfilTestResult(ui("saveFailE")(e), false);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function save() {
+  const vals = collectValues();
+  if (!validate(vals)) {
+    setStatus(ui("reqTip"), "err");
+    return;
+  }
+  document.getElementById("saveBtn").disabled = true;
+  setStatus(ui("saving"), "");
+  try {
+    const resp = await fetch("/api/config", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ values: vals }),
+    });
+    const data = await resp.json();
+    if (data.ok) {
+      const n = (data.saved || []).length;
+      setStatus(n > 0 ? ui("savedN")(n) : ui("savedNone"), "ok");
+    } else {
+      setStatus(ui("saveFail"), "err");
+      document.getElementById("saveBtn").disabled = false;
+    }
+  } catch (e) {
+    setStatus(ui("saveFailE")(e), "err");
+    document.getElementById("saveBtn").disabled = false;
+  }
+}
+
+async function cancel() {
+  try {
+    await fetch("/api/cancel", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+  } catch (e) {}
+  setStatus(ui("cancelled"), "");
+}
+
+async function init() {
+  document.getElementById("loading").textContent = ui("loading");
+  setStatus(ui("statusDefault"), "");
+  try {
+    const resp = await fetch("/api/config");
+    const data = await resp.json();
+    SCHEMA = data.schema;
+    VALUES = data.values || {};
+    if (data.focus) { SCHEMA._focus = data.focus; CURRENT_GROUP = data.focus; }
+    ENV_FILE = data.env_file || "";
+    render();
+  } catch (e) {
+    document.getElementById("groups").innerHTML =
+      '<div class="loading">' + ui("loadFailE")(e) + "</div>";
+  }
+}
+
+document.getElementById("saveBtn").addEventListener("click", save);
+document.getElementById("cancelBtn").addEventListener("click", cancel);
+document.querySelectorAll("#lang button").forEach(b =>
+  b.addEventListener("click", () => switchLang(b.dataset.lang)));
+init();
+</script>
+</body>
+</html>

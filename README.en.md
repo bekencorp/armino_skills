@@ -1,0 +1,140 @@
+# Armino SDK AI Coding Skills
+
+**[中文](README.md) | [English](README.en.md)**
+
+Agent Skills for end-to-end ARMINO SDK automation on **BK7258 / BK7259** and related chips. Use natural language to **download SDK → create project → build → flash → serial debug**.
+
+Follows the [Agent Skills spec](https://docs.claude.com/en/docs/agent-sdk/skills) (`SKILL.md` + `scripts/`). Works on Cursor, Claude Code, and other compatible platforms.
+
+---
+
+## Skills
+
+| Skill | Path | Description |
+|-------|------|-------------|
+| download-armino-sdk | [download-armino-sdk/](download-armino-sdk/) | Download `bk_avdk_smp` SDK from Gitee/GitHub/GitLab |
+| create-armino-project | [create-armino-project/](create-armino-project/) | Scaffold a standard project (`projects/` + `components/`) |
+| build-armino-project | [build-armino-project/](build-armino-project/) | Build the project (Docker or local make) |
+| flash-armino-firmware | [flash-armino-firmware/](flash-armino-firmware/) | Flash firmware via BKFIL |
+| view-armino-log | [view-armino-log/](view-armino-log/) | Serial log viewing, CLI/AT commands |
+| config-panel | [config-panel/](config-panel/) | Visual editor for `armino_ai_coding.env` |
+
+---
+
+## Typical Workflow
+
+```mermaid
+flowchart LR
+    A[Download SDK] --> B[Create Project]
+    B --> C[Build]
+    C --> D[Flash]
+    D --> E[View Logs]
+    E -.Debug.-> C
+```
+
+On first use or missing config, the agent opens **config-panel** to pick the target chip and other required fields.
+
+---
+
+## Local / Remote Development
+
+Flash and serial log go through the **BKFIL** (≥ v4.1.3) public API, with two connection modes (controlled by `BKFIL_MODE` in `armino_ai_coding.env`):
+
+| Mode | Scenario | Connection |
+|------|----------|------------|
+| **local** | Board and BKFIL on the same machine | `http://127.0.0.1:17631` |
+| **remote** | Code on Linux / SSH host, board on another PC | `http://<BKFIL_REMOTE_HOST>:17631` |
+
+**Why remote matters:** firmware is uploaded to the remote BKFIL over HTTP — no SMB or network share needed. You can build on a Linux server while flash and log target the Windows PC where the board is connected.
+
+Typical case: **Cursor Remote SSH** to Linux for builds, dev board on USB to your Windows machine — set `BKFIL_MODE=remote` and the Windows LAN IP.
+
+---
+
+## Shared Config: `armino_ai_coding.env`
+
+`armino_ai_coding.env` at the workspace root is the **single source of truth** for all skills: chip, SDK path, current project, BKFIL connection, serial ports, etc. Any field written by one skill is read by the others — **no need to repeat config to the AI**.
+
+**How to configure:**
+
+| Method | Description |
+|--------|-------------|
+| Tell the AI "open config panel" | Agent launches the visual form (recommended) |
+| `./armino_ai_coding_config.sh` | Root shortcut auto-created after first panel open |
+| Edit the env file directly | For CI or advanced users |
+
+The file is auto-created on first skill run; if required fields (e.g. `CHIP`) are missing, the agent opens the config panel automatically.
+
+**Common fields:**
+
+| Category | Field | Description |
+|----------|-------|-------------|
+| Chip | `CHIP` | Target chip (`bk7258` / `bk7259`), no default |
+| SDK / Project | `SDK_DIR` | Absolute SDK root path |
+| | `SOLUTION_DIR` / `CURRENT_PROJECT` | Solution dir / project name |
+| BKFIL | `BKFIL_MODE` | `local` or `remote` |
+| | `BKFIL_PORT` / `BKFIL_REMOTE_HOST` | Serial port / remote host (required for remote) |
+| Log | `LOG_PORT` / `LOG_BAUDRATE` | Log port (defaults to `BKFIL_PORT` if empty) |
+
+---
+
+## Installation
+
+### Option 1: Clone manually
+
+Clone the repo into your agent's skills directory (project-level is recommended for version control):
+
+```bash
+# Example: Cursor project-level
+git clone https://github.com/bekencorp/armino_skills .cursor/skills/armino_skills
+```
+
+**Common skills directories:**
+
+| Platform | Project-level path |
+|----------|-------------------|
+| Cursor | `<workspace>/.cursor/skills/` |
+| Claude Code | `<workspace>/.claude/skills/` |
+| OpenClaw | `<workspace>/.openclaw/skills/` |
+
+After cloning, the layout should be `<skills_dir>/armino_skills/<skill-name>/SKILL.md` — no need to move files.
+
+### Option 2: Let the AI install
+
+Send the GitHub repo URL to your AI agent, for example:
+
+> **"Please install armino skills: https://github.com/bekencorp/armino_skills"**
+
+The agent will clone into the correct skills directory, check dependencies, and create `armino_ai_coding.env` or open the config panel when needed.
+
+---
+
+## Dependencies
+
+| Dependency | Purpose | Required |
+|------------|---------|----------|
+| Python 3.6+ | Skill clients (stdlib only) | Yes |
+| Git | SDK download | Yes |
+| Armino SDK build environment | Build | Yes |
+| [BKFIL ≥ v4.1.3](https://dl.bekencorp.com/tools/bkfil/v4) | Flash / serial log (API ready after BKFIL starts) | Required for flash & log skills |
+
+**Build environment setup guides:**
+
+| Chip | Documentation |
+|------|---------------|
+| BK7258 | [Get Started · v3.1.1](https://docs.bekencorp.com/arminodoc/bk_avdk_smp/smp_doc/bk7258/zh_CN/v3.1.1/get-started/index.html) |
+| BK7259 | [Get Started · v4.0.1](https://docs.bekencorp.com/arminodoc/bk_avdk_smp/smp_doc/bk7259/zh_CN/v4.0.1/get-started/index.html) |
+
+---
+
+## Maintenance & Contribution
+
+- New skill layout: `<skill-name>/SKILL.md` + `<skill-name>/scripts/`
+- `SKILL.md` must include YAML front-matter (`name` / `description` / `license`)
+- New chip support: update the support matrix in README and add TAG prefix in `download-armino-sdk`
+
+---
+
+## License
+
+[Apache License 2.0](LICENSE)
