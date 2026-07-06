@@ -1,7 +1,7 @@
 ---
 name: build-armino-project
 description: >-
-  编译 ARMINO 方案工程（BK7258 / BK7259 等），支持本地 make 和 Docker 编译、clean、menuconfig。
+  编译 ARMINO 方案工程（BK7258 / BK7259 等），支持本地 make 和 Docker 编译、clean，并提供 menuconfig 手动执行指引。
   目标芯片由 armino_ai_coding.env 的 CHIP 字段决定（无默认值，缺失时须先打开配置面板选择）。
   当用户提到"编译工程"、"编译 bk7258"、"编译 bk7259"、"构建工程"、"make 工程"、"编译固件"、"build project"时使用。
 license: Apache-2.0
@@ -14,18 +14,14 @@ license: Apache-2.0
 - 工作空间中已有符合标准目录结构的方案工程（可通过 `create-armino-project` Skill 创建）
 - `armino_ai_coding.env` 中的 `CHIP` 字段指定目标芯片（`bk7258` / `bk7259`），脚本据此决定编译目标与产物路径 `build/<chip>/`；**无默认值**，缺失时须先打开配置面板选择
 
-### Linux 单机编译要求
+### 平台支持矩阵
 
-- 当前脚本按 Linux/bash 环境设计；Linux 单机可使用默认的 Docker 优先策略，也可用 `--method make` 强制本地 make。
-- Docker 编译需要本机已安装并启动 Docker，且存在 `bekencorp/armino-idk` 镜像；工程目录中还需要有 `dbuild.sh`。
-- 本地 make 编译需要系统具备 SDK 所需交叉工具链、`make`、`bash`、`python3`、`cmake`、`ninja` 等基础依赖，并保证 `SDK_DIR` 指向有效 SDK。
-- 若 Docker 不可用，脚本会自动降级为本地 make；用户明确要求某种方式时，使用 `--method docker` 或 `--method make`。
-
-### macOS 单机编译建议
-
-- **默认使用 Docker**（等同于 `--method docker`）。macOS 单机不支持本地 `make` 编译，不应自动降级到本地 `make`。
-- 如果 Docker 未安装、未启动或缺少 `bekencorp/armino-idk` 镜像，应提示用户先准备 Docker 环境，而不是尝试本地 `make`。
-- Apple Silicon（`arm64`）下 `dbuild.sh` 会自动加 `--platform linux/amd64`，首次全量编译约 3–5 分钟。
+- **Linux**：支持 Docker 和本地 `make`。默认 Docker 优先；Docker 不可用时自动降级为本地 `make`。
+- **Windows**：仅支持 Docker 编译。脚本入口使用 Python，不依赖 Armino Bash；暂不支持 Windows 本地 `make`。
+- **macOS**：仅支持 Docker 编译。Docker 不可用时直接报错，不降级为本地 `make`。
+- Docker 编译需要本机已安装并启动 Docker，且存在 `bekencorp/armino-idk` 镜像。
+- Linux 本地 make 编译需要系统具备 SDK 所需交叉工具链、`make`、`python3`、`cmake`、`ninja` 等基础依赖，并保证 `SDK_DIR` 指向有效 SDK。
+- macOS Apple Silicon（`arm64`）和其它非 x86_64 主机下，Python 入口会自动为 Docker 添加 `--platform linux/amd64`。
 - Docker 未安装或未启动时，见下文「Docker 环境安装」。
 
 ### Docker 环境安装
@@ -42,7 +38,7 @@ license: Apache-2.0
 
 **Linux**
 
-- 安装 Docker Engine 或 Docker Desktop，并将当前用户加入 `docker` 组（`dbuild.sh` 在 Linux 上会校验）。
+- 安装 Docker Engine 或 Docker Desktop，并确保当前用户可以执行 `docker info`。
 - 确认 `docker info` 可用后再编译。
 
 ## 工作流程
@@ -80,7 +76,7 @@ python3 "<SKILL_DIR>/../open-armino-config/open_config.py" --focus sdk --oneshot
 运行脚本的扫描模式，自动发现可用的 SDK、方案目录和工程：
 
 ```bash
-bash "<SKILL_DIR>/scripts/build_project.sh" --action scan
+python3 "<SKILL_DIR>/scripts/build_project.py" --action scan
 ```
 
 脚本会输出结构化结果，格式为：
@@ -123,7 +119,7 @@ SCAN_PROJECT:<方案目录名>/<工程名>
 
 ### Step 1.6: Docker 镜像准备（无镜像时）
 
-脚本检测到缺少 `bekencorp/armino-idk` 镜像时会降级为本地 make。若用户希望 Docker 编译，须先获得并导入镜像。
+脚本检测到缺少 `bekencorp/armino-idk` 镜像时：Linux 默认策略会降级为本地 make；Windows/macOS 会报错并提示先准备 Docker 镜像。若用户希望 Docker 编译，须先获得并导入镜像。
 
 **获取方式**：
 
@@ -156,55 +152,55 @@ docker load -i /path/to/bekencorp-armino-idk-1.5.tar
 
 ### Step 2: 执行编译
 
-> **路径约定（重要）**：本 Skill 可能被安装在不同根目录下（工作空间 `.cursor/skills/`、`~/.cursor/`、`.claude`、`.agent` 等），**不要**假设固定安装路径。下文用 `<SKILL_DIR>` 表示**本 Skill（build-armino-project）所在目录的绝对路径**（Agent 已知），脚本即 `<SKILL_DIR>/scripts/build_project.sh`。
+> **路径约定（重要）**：本 Skill 可能被安装在不同根目录下（工作空间 `.cursor/skills/`、`~/.cursor/`、`.claude`、`.agent` 等），**不要**假设固定安装路径。下文用 `<SKILL_DIR>` 表示**本 Skill（build-armino-project）所在目录的绝对路径**（Agent 已知），脚本即 `<SKILL_DIR>/scripts/build_project.py`。
 >
-> **执行方式**：始终**保持当前工作目录为工作空间根**（脚本以 `pwd` 作为工作空间根来定位 `armino_ai_coding.env` 与工程目录），并**用脚本的绝对路径**调用；**不要** `cd` 到 Skill 目录再执行，否则会找不到 `armino_ai_coding.env`。
+> **执行方式**：始终**保持当前工作目录为工作空间根**（脚本以当前目录作为工作空间根来定位 `armino_ai_coding.env` 与工程目录），并**用脚本的绝对路径**调用；**不要** `cd` 到 Skill 目录再执行，否则会找不到 `armino_ai_coding.env`。
 
-在工作空间根目录运行 Skill 脚本，**无需向用户确认参数**：
+在工作空间根目录运行 Skill 脚本，**无需向用户确认参数**。Linux/macOS 通常使用 `python3`，Windows 使用 `python` 或配置中的 Python 解释器：
 
 ```bash
-bash "<SKILL_DIR>/scripts/build_project.sh"
+python3 "<SKILL_DIR>/scripts/build_project.py"
 ```
 
 脚本自动从 `armino_ai_coding.env` 读取配置，并遵循以下默认策略：
 
 | 策略 | 行为 |
 |------|------|
-| **编译方式** | 默认 Docker 编译；若 Docker 环境不满足（未安装/未启动/无镜像）则自动降级为本地 make |
+| **编译方式** | Linux 默认 Docker 优先，Docker 不可用时降级本地 make；Windows/macOS 仅 Docker |
 | **编译动作** | 默认直接编译（build） |
-| **是否清除** | 自动检测 defconfig 是否比上次构建产物更新，若更新则自动清除后重编；若无法判断（无构建历史）也执行清除 |
+| **是否清除** | 自动检测 defconfig 是否比上次构建产物更新，若更新则自动清除后重编；无历史构建时不额外清除 |
 
 用户明确指定时可通过选项覆盖：
 
 | 选项 | 说明 |
 |------|------|
-| `--method make` | 强制本地 make |
+| `--method make` | 强制本地 make（仅 Linux） |
 | `--method docker` | 强制 Docker 编译 |
 | `--clean` | 强制清除后编译 |
 | `--no-clean` | 强制不清除 |
 | `--action clean` | 仅清除构建产物 |
-| `--action menuconfig` | 仅打开 menuconfig |
+| `--action menuconfig` | 仅打印 menuconfig 手动执行指引，不直接打开交互界面 |
 
 示例（均在工作空间根目录执行，`<SKILL_DIR>` 见上文路径约定）：
 
 ```bash
-# 默认编译（Docker 优先、自动检测 clean）
-bash "<SKILL_DIR>/scripts/build_project.sh"
+# 默认编译（Linux Docker 优先、Windows/macOS Docker only、自动检测 clean）
+python3 "<SKILL_DIR>/scripts/build_project.py"
 
-# 强制本地 make
-bash "<SKILL_DIR>/scripts/build_project.sh" --method make
+# 强制本地 make（仅 Linux）
+python3 "<SKILL_DIR>/scripts/build_project.py" --method make
 
 # 强制清除后重编
-bash "<SKILL_DIR>/scripts/build_project.sh" --clean
+python3 "<SKILL_DIR>/scripts/build_project.py" --clean
 
 # 仅 clean
-bash "<SKILL_DIR>/scripts/build_project.sh" --action clean
+python3 "<SKILL_DIR>/scripts/build_project.py" --action clean
 
-# menuconfig
-bash "<SKILL_DIR>/scripts/build_project.sh" --action menuconfig
+# 打印 menuconfig 手动执行指引
+python3 "<SKILL_DIR>/scripts/build_project.py" --action menuconfig
 ```
 
-**注意**：menuconfig 需要交互式终端，Agent 应提示用户在终端中手动执行命令。
+**注意**：menuconfig 需要交互式终端。当前 Python 入口不直接执行交互式 menuconfig；Linux 本地 make 会打印 AP/CP menuconfig 命令，Docker menuconfig 暂未接入。
 
 ### Step 3: 处理编译结果
 
@@ -248,13 +244,13 @@ bash "<SKILL_DIR>/scripts/build_project.sh" --action menuconfig
 
 ## 编译命令速查
 
-| 场景 | 本地 make | Docker |
-|------|-----------|--------|
-| 编译 | `make <chip>` | `./dbuild.sh <chip>` |
-| 清除 | `make clean` | 手动 `rm -rf build/` |
-| menuconfig | `make <chip> menuconfig` | `./dbuild.sh <chip> menuconfig` |
+| 场景 | 本地 make（仅 Linux） | Docker |
+|------|----------------------|--------|
+| 编译 | `make <chip> SDK_DIR=<sdk>` | `python3 <SKILL_DIR>/scripts/build_project.py --method docker` |
+| 清除 | `rm -rf build/` | `python3 <SKILL_DIR>/scripts/build_project.py --action clean` |
+| menuconfig | `make <chip> SDK_DIR=<sdk> <chip>_ap_menuconfig` / `make <chip> SDK_DIR=<sdk> <chip>_cp_menuconfig` | 暂未接入交互式 Docker menuconfig |
 
-所有命令均需在工程目录下执行，且 `Makefile` 中 `SDK_DIR` 须指向正确的 SDK 路径。
+本地 make 需在工程目录下执行；Skill 入口命令需在工作空间根目录执行。
 
 ## Agent 执行检查清单
 
@@ -265,5 +261,5 @@ bash "<SKILL_DIR>/scripts/build_project.sh" --action menuconfig
 | 配置文件 | `<workspace>/armino_ai_coding.env` 三项齐全 |
 | Docker 环境 | 见「Docker 环境安装」，`docker info` 成功 |
 | 编译镜像 | `docker images bekencorp/armino-idk` 有 tag ≥ 1.0 |
-| 工程入口 | `<工程目录>/dbuild.sh` 存在且可执行 |
-| SDK dbuild | `<SDK_DIR>/dbuild.sh` 存在；容器内须为 `make` 调用 |
+| Python 入口 | `<SKILL_DIR>/scripts/build_project.py` 存在 |
+| 工程入口 | `<工程目录>/Makefile` 存在 |
