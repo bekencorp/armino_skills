@@ -388,31 +388,37 @@ class Handler(BaseHTTPRequestHandler):
             threading.Thread(target=self.server.shutdown, daemon=True).start()
 
 
-def main():
-    parser = argparse.ArgumentParser(description="armino_ai_coding.env 可视化配置面板服务")
-    parser.add_argument("--env-file", required=True, help="目标 armino_ai_coding.env 绝对路径")
-    parser.add_argument("--host", default="127.0.0.1")
-    parser.add_argument("--port", type=int, default=0, help="0 表示随机端口")
-    parser.add_argument("--focus", default="", help="打开时定位到的分组 id")
-    parser.add_argument("--oneshot", action="store_true", help="保存/取消后自动退出")
-    args = parser.parse_args()
+def run_panel(env_file, host="127.0.0.1", port=0, focus="", oneshot=False, on_ready=None):
+    """启动配置面板服务并阻塞到退出。
 
+    绑定 socket 后先打印 URL 并回调 on_ready(url)（供上层入口开浏览器），
+    再进入 serve_forever。返回进程退出码：保存 0 / 取消 2 / 其它 0。
+    这是核心服务的唯一入口，供本模块 main() 与 open_config.py 共用，
+    避免"启动器"逻辑再按平台重复实现。
+    """
     schema = load_schema()
-    inject_dynamic_defaults(schema, args.env_file)
-    httpd = ThreadingHTTPServer((args.host, args.port), Handler)
+    inject_dynamic_defaults(schema, env_file)
+    httpd = ThreadingHTTPServer((host, port), Handler)
     httpd.panel_config = {
-        "env_file": os.path.abspath(args.env_file),
+        "env_file": os.path.abspath(env_file),
         "schema": schema,
-        "focus": args.focus,
-        "oneshot": args.oneshot,
+        "focus": focus,
+        "oneshot": oneshot,
         "result": None,
     }
 
-    host, port = httpd.server_address
-    url = "http://{}:{}".format(args.host, port)
+    _, bound_port = httpd.server_address
+    url = "http://{}:{}".format(host, bound_port)
     print("CONFIG_PANEL_URL:{}".format(url), flush=True)
     print("[INFO] 配置面板已启动，请在浏览器打开: {}".format(url), flush=True)
     print("[INFO] 目标配置文件: {}".format(httpd.panel_config["env_file"]), flush=True)
+
+    if on_ready is not None:
+        # socket 已 listen，请求会排队等待 serve_forever，先开浏览器不会丢连接
+        try:
+            on_ready(url)
+        except Exception:  # 开浏览器失败不影响服务本身
+            pass
 
     try:
         httpd.serve_forever()
@@ -429,6 +435,23 @@ def main():
         print("CONFIG_PANEL_RESULT:cancelled", flush=True)
         return 2
     return 0
+
+
+def main():
+    parser = argparse.ArgumentParser(description="armino_ai_coding.env 可视化配置面板服务")
+    parser.add_argument("--env-file", required=True, help="目标 armino_ai_coding.env 绝对路径")
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=0, help="0 表示随机端口")
+    parser.add_argument("--focus", default="", help="打开时定位到的分组 id")
+    parser.add_argument("--oneshot", action="store_true", help="保存/取消后自动退出")
+    args = parser.parse_args()
+    return run_panel(
+        args.env_file,
+        host=args.host,
+        port=args.port,
+        focus=args.focus,
+        oneshot=args.oneshot,
+    )
 
 
 if __name__ == "__main__":

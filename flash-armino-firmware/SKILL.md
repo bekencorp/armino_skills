@@ -72,8 +72,8 @@ BKFIL 连接配置与日志 skill 共用，由配置面板 `bkfil` 分组管理�
 当 `armino_ai_coding.env` 缺少必要字段，**优先**运行配置面板让用户在网页表单里填写并保存，面板会增量回填 `armino_ai_coding.env`（保留注释），保存后重试；仅在无浏览器/图形环境时才回退到 AskQuestion 或让用户手改 `armino_ai_coding.env`：
 
 ```bash
-# config-panel 为同级 Skill，Linux/macOS 用 open_config.sh，Windows 用 open_config.ps1（详见 config-panel）
-bash "<SKILL_DIR>/../config-panel/open_config.sh" --focus bkfil --oneshot
+# open-armino-config 为同级 Skill，跨平台统一用 open_config.py（Windows 用 py/python 调用；详见 open-armino-config）
+python3 "<SKILL_DIR>/../open-armino-config/open_config.py" --focus bkfil --oneshot
 ```
 
 常见缺失场景：

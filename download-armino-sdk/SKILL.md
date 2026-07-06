@@ -142,7 +142,7 @@ SDK_DIR=<绝对路径>
 SDK_TAG=release/v4.0.1
 ```
 
-2. 在工作空间根目录**幂等生成配置面板便捷入口 `armino_ai_coding_config.sh`**（已存在则跳过）。之后用户想手动查看/修改配置，直接在根目录运行 `./armino_ai_coding_config.sh` 即可打开可视化面板，无需进入 skills 深层目录。
+2. 按当前系统在工作空间根目录**幂等生成配置面板便捷入口**（已存在则跳过）：Linux/macOS 为 `armino_ai_coding_config.sh`，Windows 为 `armino_ai_coding_config.cmd`。之后用户想手动查看/修改配置，直接在根目录运行该入口即可打开可视化面板，无需进入 skills 深层目录。
 
 ### Step 7: 报告结果
 

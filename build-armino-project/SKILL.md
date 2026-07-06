@@ -68,8 +68,8 @@ license: Apache-2.0
 需要用户补充/确认配置时，**优先**打开可视化配置面板，让用户在网页表单里一次性填写并保存（比逐项追问更友好）：
 
 ```bash
-# config-panel 是同级 Skill（与本 Skill 同在 armino_skills 目录下），用其绝对路径调用；工作目录保持工作空间根
-bash "<SKILL_DIR>/../config-panel/open_config.sh" --focus sdk --oneshot
+# open-armino-config 是同级 Skill（与本 Skill 同在 armino_skills 目录下），跨平台统一用 open_config.py 调用；工作目录保持工作空间根
+python3 "<SKILL_DIR>/../open-armino-config/open_config.py" --focus sdk --oneshot
 ```
 
 面板会打开本地网页、写回 `armino_ai_coding.env` 后自动退出（退出码 0）。命令返回后**重新读取 `armino_ai_coding.env`** 继续本流程。

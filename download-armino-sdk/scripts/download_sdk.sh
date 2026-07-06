@@ -16,8 +16,8 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# 配置面板便捷入口的幂等生成脚本 (与 config-panel 共用同一份, 单一来源)
-ENSURE_LAUNCHER_SH="${SCRIPT_DIR}/../../config-panel/ensure_root_launcher.sh"
+# 配置面板跨平台入口 (纯 Python, 单一来源); 便捷入口的幂等生成也复用它
+CONFIG_PANEL_PY="${SCRIPT_DIR}/../../open-armino-config/open_config.py"
 
 # 定位 workspace 根 (与 build/flash/view-log/create 等同级脚本保持一致, 不耦合任何 IDE):
 #   1) 允许外部通过 WORKSPACE_DIR 显式指定 (最高优先级)
@@ -353,10 +353,13 @@ action_clone() {
     write_env_field "SDK_DIR" "${target}"
     write_env_field "SDK_TAG" "${TAG_NAME}"
 
-    # 保存配置的同时, 在工作空间根目录幂等生成配置面板便捷入口 armino_ai_coding_config.sh,
-    # 方便用户之后手动查看/修改配置 (逻辑与 config-panel 共用同一份)。
-    if [ -f "${ENSURE_LAUNCHER_SH}" ]; then
-        bash "${ENSURE_LAUNCHER_SH}" "${WORKSPACE_DIR}" || true
+    # 保存配置的同时, 按当前系统在工作空间根目录幂等生成配置面板便捷入口,
+    # 方便用户之后手动查看/修改配置 (逻辑与 open-armino-config 共用同一份跨平台入口)。
+    if [ -f "${CONFIG_PANEL_PY}" ]; then
+        _PY="python3"
+        command -v "${_PY}" >/dev/null 2>&1 || _PY="python"
+        command -v "${_PY}" >/dev/null 2>&1 && \
+            "${_PY}" "${CONFIG_PANEL_PY}" --ensure-root-launcher-only --workspace "${WORKSPACE_DIR}" || true
     fi
 
     cat <<EOF

@@ -41,9 +41,10 @@ file_mtime() {
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 WORKSPACE_DIR="$(pwd)"
 ENV_FILE="${WORKSPACE_DIR}/armino_ai_coding.env"
-# 同级 config-panel Skill 的入口(基于本脚本位置推算, 不依赖固定安装路径):
+# 同级 open-armino-config Skill 的入口(基于本脚本位置推算, 不依赖固定安装路径):
 # SCRIPT_DIR = <build-armino-project>/scripts, 上溯两级为 armino_skills 目录
-CONFIG_PANEL_SCRIPT="${SCRIPT_DIR}/../../config-panel/open_config.sh"
+# 跨平台 Python 入口: Linux/macOS 用 python3, Windows 用 py/python 调用
+CONFIG_PANEL_SCRIPT="python3 ${SCRIPT_DIR}/../../open-armino-config/open_config.py"
 # 目标芯片: 从 armino_ai_coding.env 的 CHIP 读取(见 read_env), 无默认值
 SOC_TARGET=""
 

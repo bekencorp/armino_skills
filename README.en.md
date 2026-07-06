@@ -17,7 +17,7 @@ Follows the [Agent Skills spec](https://docs.claude.com/en/docs/agent-sdk/skills
 | build-armino-project | [build-armino-project/](build-armino-project/) | Build the project (Docker or local make) |
 | flash-armino-firmware | [flash-armino-firmware/](flash-armino-firmware/) | Flash firmware via BKFIL |
 | view-armino-log | [view-armino-log/](view-armino-log/) | Serial log viewing, CLI/AT commands |
-| config-panel | [config-panel/](config-panel/) | Visual editor for `armino_ai_coding.env` |
+| open-armino-config | [open-armino-config/](open-armino-config/) | Visual editor for `armino_ai_coding.env` |
 
 ---
 
@@ -32,7 +32,7 @@ flowchart LR
     E -.Debug.-> C
 ```
 
-On first use or missing config, the agent opens **config-panel** to pick the target chip and other required fields.
+On first use or missing config, the agent opens **open-armino-config** to pick the target chip and other required fields.
 
 ---
 
@@ -60,7 +60,7 @@ Typical case: **Cursor Remote SSH** to Linux for builds, dev board on USB to you
 | Method | Description |
 |--------|-------------|
 | Tell the AI "open config panel" | Agent launches the visual form (recommended) |
-| `./armino_ai_coding_config.sh` | Root shortcut auto-created after first panel open |
+| Run the root shortcut | Auto-created per OS after first panel open: `./armino_ai_coding_config.sh` on Linux/macOS, double-click `armino_ai_coding_config.cmd` on Windows |
 | Edit the env file directly | For CI or advanced users |
 
 The file is auto-created on first skill run; if required fields (e.g. `CHIP`) are missing, the agent opens the config panel automatically.

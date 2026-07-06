@@ -1,5 +1,5 @@
 ---
-name: config-panel
+name: open-armino-config
 description: >-
   打开 armino_ai_coding.env 可视化配置面板（本地网页表单，支持中文 / English 切换），
   用分组表单一次性、带校验地查看和填写所有 armino skills 的共享配置：目标芯片、
@@ -10,7 +10,7 @@ description: >-
 license: Apache-2.0
 ---
 
-# Armino 配置面板（config-panel）
+# Armino 配置面板（open-armino-config）
 
 所有 armino skills 共享工作空间根目录的 `armino_ai_coding.env`。本面板提供一个**本地网页表单**，
 让用户一次性、带校验地查看与填写全部配置，代替逐项追问或手改文件。
@@ -34,32 +34,32 @@ license: Apache-2.0
 
 ### 方式二：工作空间根目录一键入口（最方便，推荐用户手动启动）
 
-**首次通过 Agent（或方式三的脚本）打开配置时，会自动在工作空间根目录按当前系统生成一个便捷入口**，之后即可免去进入 skills 深层目录：
+**首次通过 Agent（或方式三的脚本）打开配置时，`open_config.py` 会按当前系统在工作空间根目录只生成一份便捷入口**，之后即可免去进入 skills 深层目录：
 
-- Linux / macOS：运行 `open_config.sh` 时自动生成 `armino_ai_coding_config.sh` → 以后 `./armino_ai_coding_config.sh`
-- Windows：运行 `open_config.ps1` 时自动生成 `armino_ai_coding_config.cmd` → 以后**双击** `armino_ai_coding_config.cmd`
+- Linux / macOS：生成 `armino_ai_coding_config.sh` → 以后 `./armino_ai_coding_config.sh`
+- Windows：生成 `armino_ai_coding_config.cmd` → 以后**双击** `armino_ai_coding_config.cmd`
 
-生成的入口是**薄转发**（幂等：已存在则不覆盖，可安全删除或提交），会自动定位本 skill 的 `config-panel` 并通过 `WORKSPACE_DIR` 对准根目录的 `armino_ai_coding.env`，参数与方式三一致（Windows 用 PowerShell 风格，如 `-Focus bkfil -Oneshot`）。
+生成的入口是**薄转发**（可安全删除或提交）：生成时直接把 `open-armino-config/open_config.py` 的路径**烘焙**进去（在 workspace 内用相对路径，在 workspace 外用绝对路径），并通过 `WORKSPACE_DIR` 对准根目录的 `armino_ai_coding.env`，参数与方式三完全一致。每次打开面板都会按当前实际路径重新生成：内容一致则不动，open-armino-config 位置变化时自动重写更新。
 
-> 交付含义：**交付只需给出 `armino_skills` 目录本身**，无需额外附带根入口——客户第一次打开配置时它会自动落地到客户的工作空间根目录。
+> 交付含义：**交付只需给出 `armino_skills` 目录本身**，无需额外附带根入口——客户第一次打开配置时它会按其操作系统自动落地到工作空间根目录。
 
-### 方式三：直接调用 skill 内脚本
+### 方式三：直接调用 skill 内脚本（唯一跨平台入口）
 
-**Linux / macOS**（bash）：
+所有平台统一调用同一个 Python 入口 `open_config.py`（纯标准库，无需 WSL/Git Bash/PowerShell）：
+
+**Linux / macOS**：
 
 ```bash
-bash .cursor/skills/armino_skills/config-panel/open_config.sh
+python3 .cursor/skills/armino_skills/open-armino-config/open_config.py
 ```
 
-**Windows**（原生 PowerShell，无需 WSL/Git Bash）：
+**Windows**（`py` 优先，其次 `python`）：
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .cursor\skills\armino_skills\config-panel\open_config.ps1
+py .cursor\skills\armino_skills\open-armino-config\open_config.py
 ```
 
-或直接**双击** `config-panel\open_config.cmd`（内部以 Bypass 策略调用 `open_config.ps1`，免去执行策略/签名困扰）。
-
-三种入口都会启动本地服务并自动打开浏览器，同时打印访问 URL（形如 `http://127.0.0.1:<port>`）。
+入口会启动本地服务、自动打开浏览器，并打印访问 URL（形如 `http://127.0.0.1:<port>`）。
 
 ### 参数
 
@@ -69,21 +69,20 @@ powershell -ExecutionPolicy Bypass -File .cursor\skills\armino_skills\config-pan
 | `--oneshot` | 保存或取消后服务自动退出（供 skill 阻塞等待后继续）；保存退出码 0，取消退出码 2 |
 | `--port <n>` | 指定端口（默认随机） |
 | `--no-browser` | 不自动打开浏览器，仅打印 URL（远程/无图形环境时用） |
-
-> Windows 的 `open_config.ps1` / `open_config.cmd` 使用 PowerShell 风格参数：
-> `-Focus <group>` / `-Oneshot` / `-Port <n>` / `-NoBrowser`（功能与上表一一对应）。
+| `--workspace <dir>` | 显式指定工作空间根（默认：`WORKSPACE_DIR` > 向上探测 env > cwd） |
+| `--ensure-root-launcher-only` | 仅生成工作空间根便捷入口后退出（供其它 skill 复用，不起服务） |
 
 示例：
 
 ```bash
 # 直接定位到烧录配置，保存后自动退出（skill 内部调用常用）
-bash .cursor/skills/armino_skills/config-panel/open_config.sh --focus bkfil --oneshot
+python3 .cursor/skills/armino_skills/open-armino-config/open_config.py --focus bkfil --oneshot
 
 # 无图形环境，仅打印 URL 由用户手动打开
-bash .cursor/skills/armino_skills/config-panel/open_config.sh --no-browser
+python3 .cursor/skills/armino_skills/open-armino-config/open_config.py --no-browser
 ```
 
-> 其它 skill 在自身目录内调用时使用相对路径：`bash ../config-panel/open_config.sh --focus <group> --oneshot`。
+> 其它 skill 在自身目录内调用时使用相对路径：`python3 ../open-armino-config/open_config.py --focus <group> --oneshot`。
 
 ## 分组与字段
 
@@ -113,15 +112,13 @@ bash .cursor/skills/armino_skills/config-panel/open_config.sh --no-browser
 
 | 文件 | 作用 |
 |------|------|
-| `open_config.sh` | 启动入口（Linux/macOS，bash）：定位工作空间与 `armino_ai_coding.env`、拉起服务、自动开浏览器 |
-| `open_config.ps1` | 启动入口（Windows，PowerShell）：与 `open_config.sh` 等价，无需 WSL/Git Bash |
-| `open_config.cmd` | Windows 双击入口：以 Bypass 策略调用 `open_config.ps1`，参数原样透传 |
-| `serve_config.py` | 本地 HTTP 服务：提供页面 / schema / 读写 env（Python 标准库，跨平台） |
+| `open_config.py` | **唯一跨平台入口**：定位工作空间、进程内起服务、开浏览器、按当前 OS 幂等生成工作空间根便捷入口 |
+| `serve_config.py` | 本地 HTTP 服务：提供页面 / schema / 读写 env（Python 标准库，跨平台）；`run_panel()` 供 `open_config.py` 复用 |
 | `web/index.html` | 配置页面（分组表单、字段联动、校验、中英切换） |
 | `schema.json` | 字段定义与中英双语文案（唯一数据源） |
 
 ## 跨平台支持
 
-- **Linux / macOS**：`open_config.sh` 原生可用。
-- **Windows**：`open_config.ps1`（或双击 `open_config.cmd`）原生可用，无需 WSL/Git Bash。
-- 三个入口共用同一份 `serve_config.py`（纯 Python 标准库）与 `web/index.html`，行为一致。
+- **skills 内 100% Python**：Linux / macOS / Windows 都调用同一个 `open_config.py`（纯标准库，无需 WSL/Git Bash/PowerShell），不再按平台维护多份启动脚本。
+- **平台差异只剩"按当前系统生成"的一份工作空间根便捷入口**：Windows 生成 `armino_ai_coding_config.cmd`（双击），其它系统生成 `armino_ai_coding_config.sh`。该入口内容由 `open_config.py` 内联模板按 `os.name` 生成，属单一来源的生成物。
+- 浏览器打开走 `webbrowser`（自动适配 `xdg-open` / `open` / Windows），URL 由服务进程内直接获知，无需再 grep stdout。

@@ -17,7 +17,7 @@
 | build-armino-project | [build-armino-project/](build-armino-project/) | 编译工程（Docker / 本地 make） |
 | flash-armino-firmware | [flash-armino-firmware/](flash-armino-firmware/) | 通过 BKFIL 烧录固件 |
 | view-armino-log | [view-armino-log/](view-armino-log/) | 串口日志查看、CLI/AT 命令发送 |
-| config-panel | [config-panel/](config-panel/) | 可视化编辑 `armino_ai_coding.env` |
+| open-armino-config | [open-armino-config/](open-armino-config/) | 可视化编辑 `armino_ai_coding.env` |
 
 ---
 
@@ -32,7 +32,7 @@ flowchart LR
     E -.调试.-> C
 ```
 
-首次使用或缺配置时，Agent 会自动打开 **config-panel** 让你选择芯片等必选项。
+首次使用或缺配置时，Agent 会自动打开 **open-armino-config** 让你选择芯片等必选项。
 
 ---
 
@@ -60,7 +60,7 @@ flowchart LR
 | 方式 | 说明 |
 |------|------|
 | 对 AI 说「打开配置面板」 | Agent 启动可视化表单（推荐） |
-| `./armino_ai_coding_config.sh` | 首次打开面板后自动生成的根目录快捷入口 |
+| 运行根目录快捷入口 | 首次打开面板后按系统自动生成：Linux/macOS 为 `./armino_ai_coding_config.sh`，Windows 双击 `armino_ai_coding_config.cmd` |
 | 直接编辑 env 文件 | 适合 CI 或高级用户 |
 
 首次运行任意 Skill 时会自动创建该文件；缺必填项时 Agent 也会自动打开配置面板。

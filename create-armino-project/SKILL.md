@@ -97,7 +97,7 @@ bash scripts/create_project.sh <方案目录名> <工程名称>
 AskQuestion 询问或让用户手改 `armino_ai_coding.env`：
 
 ```bash
-bash ../config-panel/open_config.sh --focus sdk --oneshot
+python3 ../open-armino-config/open_config.py --focus sdk --oneshot
 ```
 
 **如果脚本报错找不到基础工程 `projects/app`**，说明 SDK 未下载或不完整：先用
