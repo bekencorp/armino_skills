@@ -12,7 +12,7 @@ license: Apache-2.0
 ## 前置条件
 
 - 工作空间中已有符合标准目录结构的方案工程（可通过 `create-armino-project` Skill 创建）
-- `armino_ai_coding.env` 中的 `CHIP` 字段指定目标芯片（`bk7258` / `bk7259`），脚本据此决定编译目标与产物路径 `build/<chip>/`；缺省为 `bk7258`
+- `armino_ai_coding.env` 中的 `CHIP` 字段指定目标芯片（`bk7258` / `bk7259`），脚本据此决定编译目标与产物路径 `build/<chip>/`；**无默认值**，缺失时须先打开配置面板选择
 
 ### Linux 单机编译要求
 
@@ -68,7 +68,8 @@ license: Apache-2.0
 需要用户补充/确认配置时，**优先**打开可视化配置面板，让用户在网页表单里一次性填写并保存（比逐项追问更友好）：
 
 ```bash
-bash ../config-panel/open_config.sh --focus sdk --oneshot
+# config-panel 是同级 Skill（与本 Skill 同在 armino_skills 目录下），用其绝对路径调用；工作目录保持工作空间根
+bash "<SKILL_DIR>/../config-panel/open_config.sh" --focus sdk --oneshot
 ```
 
 面板会打开本地网页、写回 `armino_ai_coding.env` 后自动退出（退出码 0）。命令返回后**重新读取 `armino_ai_coding.env`** 继续本流程。
@@ -79,7 +80,7 @@ bash ../config-panel/open_config.sh --focus sdk --oneshot
 运行脚本的扫描模式，自动发现可用的 SDK、方案目录和工程：
 
 ```bash
-bash scripts/build_project.sh --action scan
+bash "<SKILL_DIR>/scripts/build_project.sh" --action scan
 ```
 
 脚本会输出结构化结果，格式为：
@@ -155,13 +156,15 @@ docker load -i /path/to/bekencorp-armino-idk-1.5.tar
 
 ### Step 2: 执行编译
 
+> **路径约定（重要）**：本 Skill 可能被安装在不同根目录下（工作空间 `.cursor/skills/`、`~/.cursor/`、`.claude`、`.agent` 等），**不要**假设固定安装路径。下文用 `<SKILL_DIR>` 表示**本 Skill（build-armino-project）所在目录的绝对路径**（Agent 已知），脚本即 `<SKILL_DIR>/scripts/build_project.sh`。
+>
+> **执行方式**：始终**保持当前工作目录为工作空间根**（脚本以 `pwd` 作为工作空间根来定位 `armino_ai_coding.env` 与工程目录），并**用脚本的绝对路径**调用；**不要** `cd` 到 Skill 目录再执行，否则会找不到 `armino_ai_coding.env`。
+
 在工作空间根目录运行 Skill 脚本，**无需向用户确认参数**：
 
 ```bash
-bash skills/build-armino-project/scripts/build_project.sh
+bash "<SKILL_DIR>/scripts/build_project.sh"
 ```
-
-（Skill 目录内等效命令：`bash scripts/build_project.sh`，须在 `skills/build-armino-project/` 下执行。）
 
 脚本自动从 `armino_ai_coding.env` 读取配置，并遵循以下默认策略：
 
@@ -182,28 +185,28 @@ bash skills/build-armino-project/scripts/build_project.sh
 | `--action clean` | 仅清除构建产物 |
 | `--action menuconfig` | 仅打开 menuconfig |
 
-示例：
+示例（均在工作空间根目录执行，`<SKILL_DIR>` 见上文路径约定）：
 
 ```bash
 # 默认编译（Docker 优先、自动检测 clean）
-bash scripts/build_project.sh
+bash "<SKILL_DIR>/scripts/build_project.sh"
 
 # 强制本地 make
-bash scripts/build_project.sh --method make
+bash "<SKILL_DIR>/scripts/build_project.sh" --method make
 
 # 强制清除后重编
-bash scripts/build_project.sh --clean
+bash "<SKILL_DIR>/scripts/build_project.sh" --clean
 
 # 仅 clean
-bash scripts/build_project.sh --action clean
+bash "<SKILL_DIR>/scripts/build_project.sh" --action clean
 
 # menuconfig
-bash scripts/build_project.sh --action menuconfig
+bash "<SKILL_DIR>/scripts/build_project.sh" --action menuconfig
 ```
 
 **注意**：menuconfig 需要交互式终端，Agent 应提示用户在终端中手动执行命令。
 
-### Step 4: 处理编译结果
+### Step 3: 处理编译结果
 
 #### 编译成功
 

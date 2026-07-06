@@ -1,0 +1,4 @@
+root = true
+
+[*.{cmd,bat,ps1}]
+end_of_line = crlf

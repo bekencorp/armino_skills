@@ -25,6 +25,10 @@ sed_inplace() {
     fi
 }
 
+is_macos() {
+    [ "$(uname -s 2>/dev/null)" = "Darwin" ]
+}
+
 file_mtime() {
     local f="$1"
     if stat --version >/dev/null 2>&1; then
@@ -37,6 +41,9 @@ file_mtime() {
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 WORKSPACE_DIR="$(pwd)"
 ENV_FILE="${WORKSPACE_DIR}/armino_ai_coding.env"
+# 同级 config-panel Skill 的入口(基于本脚本位置推算, 不依赖固定安装路径):
+# SCRIPT_DIR = <build-armino-project>/scripts, 上溯两级为 armino_skills 目录
+CONFIG_PANEL_SCRIPT="${SCRIPT_DIR}/../../config-panel/open_config.sh"
 # 目标芯片: 从 armino_ai_coding.env 的 CHIP 读取(见 read_env), 无默认值
 SOC_TARGET=""
 
@@ -169,7 +176,7 @@ scan_workspace() {
 read_env() {
     if [ ! -f "${ENV_FILE}" ]; then
         echo "ENV_MISSING:配置文件不存在: ${ENV_FILE}"
-        echo "HINT:优先运行 ../config-panel/open_config.sh --focus sdk --oneshot 打开可视化配置面板；或用 --action scan 扫描后创建 armino_ai_coding.env"
+        echo "HINT:优先运行 ${CONFIG_PANEL_SCRIPT} --focus sdk --oneshot 打开可视化配置面板；或用 --action scan 扫描后创建 armino_ai_coding.env"
         exit 2
     fi
 
@@ -196,7 +203,7 @@ read_env() {
 
     if [ -n "${missing_fields}" ]; then
         echo "ENV_INCOMPLETE:以下字段缺失:${missing_fields}"
-        echo "HINT:优先运行 ../config-panel/open_config.sh --oneshot 打开可视化配置面板补齐配置(芯片无默认值, 必须明确选择)；或用 --action scan 扫描后补全 armino_ai_coding.env"
+        echo "HINT:优先运行 ${CONFIG_PANEL_SCRIPT} --oneshot 打开可视化配置面板补齐配置(芯片无默认值, 必须明确选择)；或用 --action scan 扫描后补全 armino_ai_coding.env"
         exit 2
     fi
 }
@@ -264,6 +271,11 @@ resolve_build_method() {
         if detect_docker_available; then
             BUILD_METHOD="docker"
             echo "[INFO] Docker 环境就绪，使用 Docker 编译"
+        elif is_macos; then
+            # macOS 单机不支持本地 make, 不自动降级, 直接报错提示准备 Docker
+            echo "ERROR: macOS 需使用 Docker 编译, 但 Docker 环境未就绪（未安装/未启动/缺少 bekencorp/armino-idk 镜像/缺少 dbuild.sh）"
+            echo "请先准备好 Docker 环境后重试, 或显式使用 --method docker 查看具体缺失项"
+            exit 1
         else
             BUILD_METHOD="make"
         fi
@@ -341,8 +353,11 @@ do_build_make() {
 
     cd "${PROJECT_DIR}"
     export SDK_DIR
+    # 临时关闭 errexit, 以便捕获 make 退出码并输出格式化的失败提示
+    set +e
     make ${SOC_TARGET} SDK_DIR="${SDK_DIR}" 2>&1
     local exit_code=$?
+    set -e
 
     if [ ${exit_code} -eq 0 ]; then
         report_success
@@ -365,8 +380,11 @@ do_build_docker() {
     cd "${PROJECT_DIR}"
     chmod +x ./dbuild.sh
     export SDK_DIR
+    # 临时关闭 errexit, 以便捕获 dbuild.sh 退出码并输出格式化的失败提示
+    set +e
     ./dbuild.sh ${SOC_TARGET} 2>&1
     local exit_code=$?
+    set -e
 
     if [ ${exit_code} -eq 0 ]; then
         report_success
@@ -383,6 +401,21 @@ do_menuconfig() {
     echo "[MENUCONFIG] 打开配置界面"
     echo "  工程目录: ${PROJECT_DIR}"
     echo ""
+
+    # menuconfig 需要交互式终端, 非交互环境下直接给出手动执行命令并退出
+    if [ ! -t 0 ]; then
+        echo "[WARN] 当前非交互式终端, 无法直接打开 menuconfig。"
+        echo "请在终端中手动执行以下命令:"
+        echo "  cd ${PROJECT_DIR}"
+        if [ "${BUILD_METHOD}" = "docker" ]; then
+            echo "  ./dbuild.sh ${SOC_TARGET} ${SOC_TARGET}_ap_menuconfig"
+            echo "  ./dbuild.sh ${SOC_TARGET} ${SOC_TARGET}_cp_menuconfig"
+        else
+            echo "  make ${SOC_TARGET} SDK_DIR=\"${SDK_DIR}\" ${SOC_TARGET}_ap_menuconfig"
+            echo "  make ${SOC_TARGET} SDK_DIR=\"${SDK_DIR}\" ${SOC_TARGET}_cp_menuconfig"
+        fi
+        exit 0
+    fi
 
     cd "${PROJECT_DIR}"
     export SDK_DIR

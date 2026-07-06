@@ -64,29 +64,25 @@ POST /v1/tasks/{task_id}/cancel
 
 ```bash
 # WiFi 调试
-python .../log_adapter.py --filter-tag wifi,wpas --duration 30
+python3 "<SKILL_DIR>/scripts/log_adapter.py" --filter-tag wifi,wpas --duration 30
 
 # 发 AT 命令
-python .../log_adapter.py --send "AT+VER?" --line-ending crlf --expect "OK|ERROR" --timeout 5
+python3 "<SKILL_DIR>/scripts/log_adapter.py" --send "AT+VER?" --line-ending crlf --expect "OK|ERROR" --timeout 5
 
 # 保存 crash 日志
-python .../log_adapter.py --log-file logs/crash.log --duration 60
+python3 "<SKILL_DIR>/scripts/log_adapter.py" --log-file logs/crash.log --duration 60
 ```
 
 ## 使用方式
 
-```bash
-python .cursor/skills/view-armino-log/scripts/log_adapter.py --action scan
-python .cursor/skills/view-armino-log/scripts/log_adapter.py --port COM8 --duration 10
-python .cursor/skills/view-armino-log/scripts/log_adapter.py --port COM8 --send "reboot" --duration 3
-python .cursor/skills/view-armino-log/scripts/log_adapter.py --port COM8 --send "AT+VER?" --expect "OK|ERROR" --timeout 5
-python .cursor/skills/view-armino-log/scripts/log_adapter.py --port COM8 --interactive
-```
-
-也可使用薄封装：
+> 脚本默认从当前工作目录读取 `armino_ai_coding.env`，需在工作空间根运行，或用 `--workspace` 指定。（`<SKILL_DIR>` 为本 skill 目录）
 
 ```bash
-bash .cursor/skills/view-armino-log/scripts/view_log.sh --action scan
+python3 "<SKILL_DIR>/scripts/log_adapter.py" --action scan
+python3 "<SKILL_DIR>/scripts/log_adapter.py" --port COM8 --duration 10
+python3 "<SKILL_DIR>/scripts/log_adapter.py" --port COM8 --send "reboot" --duration 3
+python3 "<SKILL_DIR>/scripts/log_adapter.py" --port COM8 --send "AT+VER?" --expect "OK|ERROR" --timeout 5
+python3 "<SKILL_DIR>/scripts/log_adapter.py" --port COM8 --interactive
 ```
 
 ## 参数速查

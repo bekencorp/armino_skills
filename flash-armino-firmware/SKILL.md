@@ -72,7 +72,8 @@ BKFIL 连接配置与日志 skill 共用，由配置面板 `bkfil` 分组管理�
 当 `armino_ai_coding.env` 缺少必要字段，**优先**运行配置面板让用户在网页表单里填写并保存，面板会增量回填 `armino_ai_coding.env`（保留注释），保存后重试；仅在无浏览器/图形环境时才回退到 AskQuestion 或让用户手改 `armino_ai_coding.env`：
 
 ```bash
-bash .cursor/skills/armino_skills/config-panel/open_config.sh --focus bkfil --oneshot
+# config-panel 为同级 Skill，Linux/macOS 用 open_config.sh，Windows 用 open_config.ps1（详见 config-panel）
+bash "<SKILL_DIR>/../config-panel/open_config.sh" --focus bkfil --oneshot
 ```
 
 常见缺失场景：
@@ -85,20 +86,16 @@ CLI 传参（`--mode` / `--remote-host` / `--port` / `--baudrate` 等）同样�
 
 ## 使用方式
 
+> 脚本默认从当前工作目录读取 `armino_ai_coding.env`，需在工作空间根运行，或用 `--workspace` 指定。（`<SKILL_DIR>` 为本 skill 目录）
+
 ```bash
-python .cursor/skills/armino_skills/flash-armino-firmware/scripts/flash_adapter.py --action scan
+python3 "<SKILL_DIR>/scripts/flash_adapter.py" --action scan
 
 # 本机 BKFIL 烧录（BKFIL_MODE=local 或留空）
-python .cursor/skills/armino_skills/flash-armino-firmware/scripts/flash_adapter.py --action download --port COM8
+python3 "<SKILL_DIR>/scripts/flash_adapter.py" --action download --port COM8
 
 # 局域网远程 BKFIL 烧录（回写 BKFIL_MODE=remote、BKFIL_REMOTE_HOST）
-python .cursor/skills/armino_skills/flash-armino-firmware/scripts/flash_adapter.py --action download --remote-host 192.168.1.20 --port COM8
-```
-
-也可使用薄封装：
-
-```bash
-bash .cursor/skills/armino_skills/flash-armino-firmware/scripts/flash_firmware.sh --action scan
+python3 "<SKILL_DIR>/scripts/flash_adapter.py" --action download --remote-host 192.168.1.20 --port COM8
 ```
 
 ## 参数速查
