@@ -289,7 +289,7 @@ Argument error, need input address and length such as [-f 0-1000]
 | `-f`, `--freedom` | string | `None` | 读范围；格式见下方。 |
 | `--console` | flag | `false` | 读后打印到 console。 |
 | `--read_uid` | flag | `false` | 读 UID。 |
-| `--read_efuse` | string | `None` | 读 efuse，格式 `0x10-4`，多个可用逗号；地址和长度都按 16 进制解析。 |
+| `--read_efuse` | string | `None` | 读 efuse，格式 `0x10-4`，多个可用逗号；地址和长度都按 16 进制解析；`0-0` 表示读取全部 eFuse。 |
 | `--read_otp` | string | `None` | 读 OTP，格式 `0x4b010000-4`，多个可用逗号；地址和长度都按 16 进制解析。 |
 | `--read_otp_efuse_auto` | string | `None` | 按地址自动读 OTP/efuse，格式 `0x44850014-4`；地址和长度都按 16 进制解析。 |
 | `--reverse_content` | flag | `false` | 读 OTP 类数据时每 4 字节反转。 |
