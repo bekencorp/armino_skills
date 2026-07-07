@@ -11,8 +11,15 @@ license: Apache-2.0
 
 # ARMINO 串口日志
 
-本 Skill 是 BKFIL 公共能力 API 客户端，只提交协议定义的高层任务意图，不直接访问串口或内部执行链路，也不启动、拉起、重启或守护 BKFIL 主程序。
-协议来源以 `docs/dev-notes/ai-capability/current-api/README.md` 和 `docs/dev-notes/ai-capability/current-api/api.md` 为准；如果脚本行为与协议冲突，应按 `current-api` 调整。
+本 Skill 是 BKFIL 公共能力 API 客户端，只提交协议定义的 `serial_log` 任务意图，不直接访问串口或内部执行链路，也不启动、拉起、重启或守护 BKFIL 主程序。
+本 Skill 是自包含的：协议说明随 skill 存放在 `references/`，执行时不得依赖其它工程目录中的文档或源码。若同端口同时存在 `raw_task` 独占任务，以 BKFIL 的统一串口仲裁事件为准；本 skill 只展示挂起/恢复事实，不自行关闭或重开底层串口。
+
+## 协议参考
+
+使用本 skill 前，应先读取本 skill 内置的协议参考，确认公共 API 边界和 `serial_log` 任务行为：
+
+1. `references/README.md`：总体边界和职责。
+2. `references/api.md`：公共 API、`serial_log` 任务模型、日志写入、事件、取消和错误处理。
 
 协议流程：
 
@@ -134,11 +141,12 @@ python3 "<SKILL_DIR>/scripts/log_adapter.py" --port COM8 --interactive
 - `POST /v1/log/{task_id}/write` 返回 `CAPABILITY_NOT_SUPPORTED` 时停止写入并展示错误。
 - `duration`、`expect` 命中或 Ctrl+C 时通过 `POST /v1/tasks/{task_id}/cancel` 请求 BKFIL 停止日志任务。
 - `TASK_CANCELLED:<reason>` 会额外输出 `TASK_CANCELLED_EXPLAIN:<说明>`，默认中文；可通过 `--message-lang en` 或 `LOG_MESSAGE_LANG=en` 切换英文。
-- 如果同端口独占任务启动，日志任务会由 BKFIL 统一串口仲裁入口临时挂起，skill 会输出 `TASK_SUSPENDED` / `TASK_RESUMING` / `TASK_RESUMED` 并继续订阅事件流；skill 不自行关闭串口、不轮询抢占、不重开底层串口。
+- 如果同端口独占任务启动，日志任务会由 BKFIL 统一独占串口仲裁入口临时挂起；该入口负责 shared 任务释放串口句柄，并在必要时 force close 目标串口。skill 会输出 `TASK_SUSPENDED` / `TASK_RESUMING` / `TASK_RESUMED` 并继续订阅事件流；skill 不自行关闭串口、不轮询抢占、不重开底层串口。
+- `raw_task download` 属于同端口独占任务；日志 skill 只消费 BKFIL 推送的挂起/恢复事件，不直接调用 `bk_loader`，不尝试绕过 BKFIL 仲裁，也不调用租约、端口快照、串口关闭或 force close 接口。
 - 仅旧版 BKFIL 可能把同端口独占冲突报告为 `task_cancelled` + `interrupted_by_exclusive_task`；遇到该旧 reason 时按兼容提示展示，不把它作为新版协议目标。
 - 如果同端口实际生效波特率被 BKFIL UI 或 AI/tool 切换，BKFIL 会推送 `baudrate_changed`，skill 输出 `SYS | BAUDRATE_CHANGED:<port>:<old>-><new>:by=<changed_by>:<message>`。
 - 如果串口物理断开、reader 结束或底层写入失败，BKFIL 会推送 `disconnected`，skill 输出 `SYS | DISCONNECTED:<port>:<reason_code>:<message>` 并结束；用户或 AI/tool 需重新发起 `serial_log` 任务。
 - 事件订阅优先按 `BKFIL_MODE` 推导出的 API 地址 + `task_id` 拼接 `WS /v1/tasks/{task_id}/events`，返回的 `events_url` 仅作为等价备选。
 - 如果事件流关闭但未收到最终事件，会查询 `GET /v1/tasks/{task_id}`；任务仍 `running` / `pending` 时重连事件流，最终态按 `completed` / `failed` / `cancelled` 处理。
-- 不调用未在 `current-api/api.md` 定义的旧接口。
+- 不调用未在 `references/api.md` 定义的旧接口。
 - 不直接访问串口或 BKFIL 内部实现，不调用租约、端口快照、原始串口 WebSocket 或外部串口工具。

@@ -130,6 +130,12 @@ class FlashTask:
     reboot: bool
 
 
+@dataclass
+class RawTask:
+    port: str
+    args: List[str]
+
+
 class BkfilApi:
     def __init__(self, base_url: str) -> None:
         self.base_url = base_url.rstrip("/")
@@ -165,7 +171,7 @@ class BkfilApi:
 
     def upload_file(self, firmware: str) -> str:
         file_path = Path(firmware)
-        query = urllib.parse.urlencode({"purpose": "flash", "name": file_path.name})
+        query = urllib.parse.urlencode({"purpose": "raw_input", "name": file_path.name})
         upload_path = "/v1/files/upload?{}".format(query)
         try:
             body = file_path.read_bytes()
@@ -204,27 +210,17 @@ class BkfilApi:
             raise FlashError("INVALID_RESPONSE", "BKFIL 上传接口未返回 path", details={"response": payload_data})
         return str(data["path"])
 
-    def start_flash(self, task: FlashTask) -> Dict[str, Any]:
+    def start_raw_task(self, task: RawTask) -> Dict[str, Any]:
         return self._request(
             "POST",
             "/v1/tasks/start",
             {
-                "request_id": request_id("flash"),
+                "request_id": request_id("raw_task"),
                 "params": {
-                    "type": "flash",
-                    "flash": {
+                    "type": "raw_task",
+                    "raw_task": {
                         "port": task.port,
-                        "chip": task.chip,
-                        "baudrate": task.baudrate,
-                        "reset_baudrate": task.reset_baudrate,
-                        "files": [
-                            {
-                                "path": task.firmware,
-                                "start_addr": task.start_addr,
-                            }
-                        ],
-                        "erase": task.erase,
-                        "reboot": task.reboot,
+                        "args": task.args,
                     },
                 },
             },
@@ -404,14 +400,15 @@ def main(argv: Optional[List[str]] = None) -> int:
             print_scan(config, api)
             remember_args(config, args)
             return EXIT_OK
-        if args.action != "download":
-            raise FlashError(
-                "CAPABILITY_NOT_SUPPORTED",
-                "current-api/api.md 当前仅开放 flash 下载任务，未定义 {} 公共能力任务参数".format(args.action),
-            )
-        task = build_download_task(config, args, api)
-        remember_args(config, args, task)
-        return run_download(api, task)
+        if args.action == "download":
+            task = build_download_task(config, args, api)
+            remember_args(config, args, task)
+            return run_raw_task(api, RawTask(task.port, build_download_raw_args(task)))
+        if args.action in {"raw", "raw-task"}:
+            task = build_raw_task(config, args, api)
+            remember_args(config, args)
+            return run_raw_task(api, task)
+        raise FlashError("CAPABILITY_NOT_SUPPORTED", "不支持的 action: {}".format(args.action))
     except FlashError as exc:
         print_error(exc)
         return exc.exit_code
@@ -419,7 +416,7 @@ def main(argv: Optional[List[str]] = None) -> int:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Start BKFIL flash task")
-    parser.add_argument("--action", choices=["scan", "download", "erase", "read"], default="download")
+    parser.add_argument("--action", choices=["scan", "download", "raw", "raw-task"], default="download")
     parser.add_argument("--workspace", default="")
     parser.add_argument("--chip", default="")
     parser.add_argument("--mode", choices=["local", "remote"], default="")
@@ -432,20 +429,27 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--erase", default="")
     parser.add_argument("--reboot", dest="reboot", action="store_true", default=None)
     parser.add_argument("--no-reboot", dest="reboot", action="store_false")
+    parser.add_argument("--raw-args-json", default="", help="JSON array passed as raw_task.args")
+    parser.add_argument(
+        "--raw-args",
+        nargs=argparse.REMAINDER,
+        help="Raw bk_loader args after this flag, for example: --raw-args read -p COM3",
+    )
     return parser
 
 
 def print_scan(config: Config, api: BkfilApi) -> None:
     firmware = find_default_firmware(config)
-    capabilities = api.require_capabilities(["flash", "task_events", "file_upload"])
+    capabilities = api.require_capabilities(["raw_task", "task_events", "file_upload", "file_download"])
     print("SCAN_BKFIL_MODE:{}".format(config.bkfil_mode))
     if config.bkfil_mode == "remote":
         print("SCAN_REMOTE_HOST:{}".format(config.remote_host))
     print("SCAN_BKFIL_API:{}".format(config.api_url))
     print("SCAN_STATE:{}".format(capabilities.get("state", "")))
-    print("SCAN_FLASH_AVAILABLE:true")
+    print("SCAN_RAW_TASK_AVAILABLE:true")
     print("SCAN_TASK_EVENTS_AVAILABLE:true")
     print("SCAN_FILE_UPLOAD_AVAILABLE:true")
+    print("SCAN_FILE_DOWNLOAD_AVAILABLE:true")
     print("SCAN_CHIP:{}".format(config.chip))
     if config.port:
         print("SCAN_BKFIL_PORT:{}".format(config.port))
@@ -459,7 +463,7 @@ def print_scan(config: Config, api: BkfilApi) -> None:
 
 
 def build_download_task(config: Config, args: argparse.Namespace, api: BkfilApi) -> FlashTask:
-    api.require_capabilities(["flash", "task_events", "file_upload"])
+    api.require_capabilities(["raw_task", "task_events", "file_upload"])
     port = args.port or config.port
     if not port:
         raise FlashError("INVALID_PORT", "未指定串口，请使用 --port 或配置 BKFIL_PORT", exit_code=EXIT_CONFIG)
@@ -482,8 +486,87 @@ def build_download_task(config: Config, args: argparse.Namespace, api: BkfilApi)
     )
 
 
-def run_download(api: BkfilApi, task: FlashTask) -> int:
-    response = api.start_flash(task)
+def build_raw_task(config: Config, args: argparse.Namespace, api: BkfilApi) -> RawTask:
+    api.require_capabilities(["raw_task", "task_events"])
+    port = args.port or config.port
+    raw_args = parse_raw_args(args)
+    validate_raw_args(raw_args)
+    raw_port = extract_raw_task_port(raw_args)
+    if raw_port:
+        if port and raw_port != port:
+            raise FlashError(
+                "INVALID_PORT",
+                "raw_task.port 与 args 中的端口不一致: {} != {}".format(port, raw_port),
+                exit_code=EXIT_CONFIG,
+                details={"port": port, "raw_args_port": raw_port},
+            )
+        port = raw_port
+    if not port:
+        raise FlashError(
+            "INVALID_PORT",
+            "未指定 raw_task.port，请使用 --port 或在 raw args 中提供 -p/--portnum",
+            exit_code=EXIT_CONFIG,
+        )
+    return RawTask(port=port, args=raw_args)
+
+
+def parse_raw_args(args: argparse.Namespace) -> List[str]:
+    if args.raw_args_json and args.raw_args:
+        raise FlashError(
+            "INVALID_REQUEST",
+            "--raw-args-json 与 --raw-args 只能选择一种",
+            exit_code=EXIT_CONFIG,
+        )
+    if args.raw_args_json:
+        try:
+            raw_args = json.loads(args.raw_args_json)
+        except ValueError as exc:
+            raise FlashError(
+                "INVALID_REQUEST",
+                "--raw-args-json 不是合法 JSON: {}".format(exc),
+                exit_code=EXIT_CONFIG,
+            )
+        if not isinstance(raw_args, list) or not all(isinstance(item, str) for item in raw_args):
+            raise FlashError(
+                "INVALID_REQUEST",
+                "--raw-args-json 必须是字符串数组",
+                exit_code=EXIT_CONFIG,
+                details={"raw_args_json": args.raw_args_json},
+            )
+        return raw_args
+    if args.raw_args:
+        return list(args.raw_args)
+    raise FlashError(
+        "INVALID_REQUEST",
+        "raw-task 模式必须提供 --raw-args-json 或 --raw-args",
+        exit_code=EXIT_CONFIG,
+    )
+
+
+def validate_raw_args(raw_args: List[str]) -> None:
+    if not raw_args:
+        raise FlashError("INVALID_REQUEST", "raw_task.args 不能为空", exit_code=EXIT_CONFIG)
+    forbidden = Path(raw_args[0]).name.lower()
+    if forbidden in {"python", "python3", "py", "bk_loader.py", "bk_loader.exe"}:
+        raise FlashError(
+            "INVALID_REQUEST",
+            "raw_task.args 只能包含 bk_loader 参数，不能包含解释器或 bk_loader 入口",
+            exit_code=EXIT_CONFIG,
+            details={"first_arg": raw_args[0]},
+        )
+
+
+def extract_raw_task_port(raw_args: List[str]) -> str:
+    for index, item in enumerate(raw_args):
+        if item in {"-p", "--portnum"} and index + 1 < len(raw_args):
+            return raw_args[index + 1]
+        if item.startswith("--portnum="):
+            return item.split("=", 1)[1]
+    return ""
+
+
+def run_raw_task(api: BkfilApi, task: RawTask) -> int:
+    response = api.start_raw_task(task)
     task_id = str(response.get("task_id") or "")
     events_url = str(response.get("events_url") or "")
     if not task_id:
@@ -513,6 +596,32 @@ def run_download(api: BkfilApi, task: FlashTask) -> int:
         raise
     finally:
         events.close()
+
+
+def build_download_raw_args(task: FlashTask) -> List[str]:
+    raw_args = [
+        "download",
+        "--portnum",
+        task.port,
+        "--baudrate",
+        str(task.baudrate),
+        "--reset_baudrate",
+        str(task.reset_baudrate),
+        "--infile",
+        task.firmware,
+        "--startaddr",
+        task.start_addr,
+    ]
+    erase_mode = (task.erase or DEFAULT_ERASE).strip().lower()
+    if erase_mode in {"none", "no", "false", "0"}:
+        raw_args.extend(["--pre_erase", "0"])
+    else:
+        raw_args.extend(["--pre_erase", "1"])
+        if erase_mode in {"all", "chip_all", "chip-all"}:
+            raw_args.append("-c")
+    if task.reboot:
+        raw_args.append("-r")
+    return raw_args
 
 
 def handle_stream_closed(api: BkfilApi, task_id: str, events: TaskEvents) -> Optional[int]:
@@ -668,7 +777,13 @@ def error_from_payload(payload: Any, path: str) -> FlashError:
     details = {"path": path}
     if reason:
         details["reason"] = reason
-    return FlashError(code, message, details=details)
+    hint = ""
+    if code == "INVALID_REQUEST" and "unsupported raw_task option" in message:
+        hint = (
+            "当前 BKFIL 运行态仍在执行旧 raw_task 参数 allowlist。"
+            "请重启或热重启 BKFIL 到最新公共能力 API 实现；新协议不应由 BKFIL 校验 bk_loader 参数。"
+        )
+    return FlashError(code, message, details=details, hint=hint)
 
 
 def recv_until(sock: socket.socket, marker: bytes) -> bytes:
