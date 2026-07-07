@@ -9,6 +9,15 @@ license: Apache-2.0
 
 # 编译 ARMINO 工程（bk7258 / bk7259）
 
+## 面向客户的沟通
+
+面向不懂内部实现的最终客户，执行命令 / 开面板 / 报结果时：
+
+1. **先解释再动作**：开面板或跑脚本前，一句话说清「做什么、为什么、需要你做什么」。
+2. **少追问**：能自动发现或用配置面板补齐的（如 SDK 路径）不逐项文字追问；需客户定夺的（芯片 / 方案 / 工程）用带说明的选项一次问清。
+3. **不外抛原始输出**：`SCAN_xxx:` 等仅供 AI 判断，对客户只讲结论和下一步；编译失败时按下文「处理编译结果」归类汇总关键错误，不甩整段编译日志。
+4. **报错说人话**：说清「哪一步、为什么、怎么办」，把编译 / 依赖 / Docker 等错误翻成人话并给可操作指引。
+
 ## 前置条件
 
 - 工作空间中已有符合标准目录结构的方案工程（可通过 `create-armino-project` Skill 创建）
@@ -49,7 +58,7 @@ license: Apache-2.0
 
 | 字段 | 用途 |
 |------|------|
-| `SDK_DIR` | SDK 根目录绝对路径 |
+| `SDK_DIR` | SDK 根目录路径（相对路径按工作空间解析，绝对路径直接使用） |
 | `SOLUTION_DIR` | 方案目录名（相对工作空间） |
 | `CURRENT_PROJECT` | 当前工程名（`projects/` 下子目录名） |
 
@@ -114,7 +123,7 @@ SCAN_PROJECT:<方案目录名>/<工程名>
 
 #### 3) 创建/更新 armino_ai_coding.env
 
-将最终确定的 SDK_DIR、SOLUTION_DIR、CURRENT_PROJECT 写入 `<workspace>/armino_ai_coding.env`，供后续编译使用。
+将最终确定的 SDK_DIR、SOLUTION_DIR、CURRENT_PROJECT 写入 `<workspace>/armino_ai_coding.env`，供后续编译使用。SDK 位于工作空间内时，优先写成相对工作空间路径，方便整体复制工作空间。
 
 ### Step 1.6: Docker 镜像准备（无镜像时）
 

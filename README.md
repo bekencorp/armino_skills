@@ -70,7 +70,7 @@ flowchart LR
 | 类别 | 字段 | 说明 |
 |------|------|------|
 | 芯片 | `CHIP` | 目标芯片（`bk7258` / `bk7259`），无默认值 |
-| SDK / 工程 | `SDK_DIR` | SDK 根目录绝对路径 |
+| SDK / 工程 | `SDK_DIR` | SDK 根目录路径（相对路径按工作空间解析） |
 | | `SOLUTION_DIR` / `CURRENT_PROJECT` | 方案目录名 / 工程名 |
 | BKFIL | `BKFIL_MODE` | `local` 或 `remote` |
 | | `BKFIL_PORT` / `BKFIL_REMOTE_HOST` | 板子的串口号 / 远程主机（remote 时必填） |

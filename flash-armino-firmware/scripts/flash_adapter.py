@@ -407,8 +407,8 @@ class TaskEvents:
 def main(argv: Optional[List[str]] = None) -> int:
     parser = build_parser()
     args = parser.parse_args(sys.argv[1:] if argv is None else argv)
+    workspace = find_workspace_dir(args.workspace)
     try:
-        workspace = find_workspace_dir(args.workspace)
         config = Config.load(workspace, args.chip)
         apply_cli_overrides(config, args)
         api = BkfilApi(config.api_url)
@@ -426,7 +426,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             return run_raw_task(api, task)
         raise FlashError("CAPABILITY_NOT_SUPPORTED", "不支持的 action: {}".format(args.action))
     except FlashError as exc:
-        print_error(exc)
+        print_error(exc, workspace)
         return exc.exit_code
 
 
@@ -455,17 +455,17 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def print_scan(config: Config, api: BkfilApi) -> None:
+    # 先做本地配置体检并一次性列全缺口：即使 BKFIL 未启动/不可达，
+    # 也要让用户看到"缺串口/缺远程主机"等本地问题，避免"先报连不上、
+    # 启动后再报缺配置"的多轮往返。联网能力检查放到最后。
     firmware = find_default_firmware(config)
-    capabilities = api.require_capabilities(["raw_task", "task_events", "file_upload", "file_download"])
     print("SCAN_BKFIL_MODE:{}".format(config.bkfil_mode))
     if config.bkfil_mode == "remote":
-        print("SCAN_REMOTE_HOST:{}".format(config.remote_host))
+        if config.remote_host:
+            print("SCAN_REMOTE_HOST:{}".format(config.remote_host))
+        else:
+            print("SCAN_REMOTE_HOST_NONE:remote 模式未配置 BKFIL_REMOTE_HOST")
     print("SCAN_BKFIL_API:{}".format(config.api_url))
-    print("SCAN_STATE:{}".format(capabilities.get("state", "")))
-    print("SCAN_RAW_TASK_AVAILABLE:true")
-    print("SCAN_TASK_EVENTS_AVAILABLE:true")
-    print("SCAN_FILE_UPLOAD_AVAILABLE:true")
-    print("SCAN_FILE_DOWNLOAD_AVAILABLE:true")
     print("SCAN_CHIP:{}".format(config.chip))
     if config.port:
         print("SCAN_BKFIL_PORT:{}".format(config.port))
@@ -474,8 +474,26 @@ def print_scan(config: Config, api: BkfilApi) -> None:
     if firmware:
         print("SCAN_BIN:{}".format(firmware))
     else:
-        print("SCAN_BIN_NONE:未找到默认固件 all-app.bin")
+        print("SCAN_BIN_NONE:未找到默认固件 all-app.bin（可先编译，或用 --bin 指定）")
     print("SCAN_START_ADDR:{}".format(config.start_addr))
+
+    gaps: List[str] = []
+    if not config.port:
+        gaps.append("BKFIL_PORT")
+    if config.bkfil_mode == "remote" and not config.remote_host:
+        gaps.append("BKFIL_REMOTE_HOST")
+    if gaps:
+        print("SCAN_CONFIG_INCOMPLETE:{}".format(",".join(gaps)))
+        print("NEXT_ACTION:缺少配置字段，请直接打开配置面板补齐后重试（不要用文字来回追问）")
+        print("NEXT_ACTION_CMD:{}".format(open_config_command(config.workspace)))
+
+    # 联网能力检查放最后：连不上时会抛异常，但上面的本地体检结果已经打印出来。
+    capabilities = api.require_capabilities(["raw_task", "task_events", "file_upload", "file_download"])
+    print("SCAN_STATE:{}".format(capabilities.get("state", "")))
+    print("SCAN_RAW_TASK_AVAILABLE:true")
+    print("SCAN_TASK_EVENTS_AVAILABLE:true")
+    print("SCAN_FILE_UPLOAD_AVAILABLE:true")
+    print("SCAN_FILE_DOWNLOAD_AVAILABLE:true")
 
 
 def build_download_task(config: Config, args: argparse.Namespace, api: BkfilApi) -> FlashTask:
@@ -943,13 +961,38 @@ def connection_hint(api_url: str) -> str:
     ).format(BKFIL_MIN_VERSION, download_tip)
 
 
-def print_error(error: FlashError) -> None:
+# 这些错误都可以通过配置面板补齐/修正后重试，统一给出打开面板的现成命令，
+# 让任意 AI/tool 照抄即可，不必自己推断下一步。
+CONFIG_PANEL_CODES = {
+    "ENV_MISSING",
+    "ENV_INVALID",
+    "MISSING_REMOTE_CONFIG",
+    "INVALID_PORT",
+    "INVALID_BKFIL_MODE",
+    "AI_CAPABILITY_UNAVAILABLE",
+}
+
+
+def open_config_command(workspace: Path) -> str:
+    """拼出打开 bkfil 分组配置面板的现成命令（供 NEXT_ACTION_CMD 输出）。"""
+    open_config = (
+        Path(__file__).resolve().parent.parent.parent
+        / "open-armino-config"
+        / "open_config.py"
+    ).resolve()
+    return 'python3 "{}" --workspace "{}" --focus bkfil --oneshot'.format(open_config, workspace)
+
+
+def print_error(error: FlashError, workspace: Optional[Path] = None) -> None:
     print("ERROR:{}".format(error.message))
     print("{}:{}".format(error.code, error.message))
     if error.hint:
         print("HINT:{}".format(error.hint))
     if error.details:
         print("DETAILS:{}".format(json.dumps(error.details, ensure_ascii=False)))
+    if workspace is not None and error.code in CONFIG_PANEL_CODES:
+        print("NEXT_ACTION:请直接打开配置面板补齐/修正配置后重试（不要用文字来回追问）")
+        print("NEXT_ACTION_CMD:{}".format(open_config_command(workspace)))
 
 
 if __name__ == "__main__":

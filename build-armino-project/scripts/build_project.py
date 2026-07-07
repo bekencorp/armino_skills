@@ -171,8 +171,15 @@ def load_config(root: Path) -> dict[str, str]:
     return values
 
 
+def resolve_workspace_path(root: Path, value: str) -> Path:
+    path = Path(value).expanduser()
+    if path.is_absolute():
+        return path.resolve()
+    return (root / path).resolve()
+
+
 def validate_paths(root: Path, config: dict[str, str]) -> tuple[Path, Path, Path]:
-    sdk_dir = Path(config["SDK_DIR"]).expanduser().resolve()
+    sdk_dir = resolve_workspace_path(root, config["SDK_DIR"])
     solution_root = (root / config["SOLUTION_DIR"]).resolve()
     project_dir = (solution_root / "projects" / config["CURRENT_PROJECT"]).resolve()
 
@@ -188,18 +195,6 @@ def validate_paths(root: Path, config: dict[str, str]) -> tuple[Path, Path, Path
     if not (project_dir / "Makefile").is_file():
         raise BuildError(f"ERROR: 工程目录中缺少 Makefile: {project_dir / 'Makefile'}")
     return sdk_dir, solution_root, project_dir
-
-
-def update_makefile_sdk_dir(project_dir: Path, sdk_dir: Path) -> None:
-    makefile = project_dir / "Makefile"
-    text = makefile.read_text(encoding="utf-8")
-    match = re.search(r"^SDK_DIR\s*=.*$", text, flags=re.MULTILINE)
-    if not match or "$(abspath" not in match.group(0):
-        return
-
-    print(f"[INFO] Makefile 中 SDK_DIR 使用相对路径，更新为绝对路径: {sdk_dir}")
-    updated = re.sub(r"^SDK_DIR\s*=.*$", f"SDK_DIR = {sdk_dir}", text, count=1, flags=re.MULTILINE)
-    makefile.write_text(updated, encoding="utf-8")
 
 
 def command_exists(command: str) -> bool:
@@ -458,7 +453,6 @@ def main() -> int:
     chip = config["CHIP"]
     project_name = config["CURRENT_PROJECT"]
     sdk_dir, solution_root, project_dir = validate_paths(root, config)
-    update_makefile_sdk_dir(project_dir, sdk_dir)
 
     current_platform = host_platform()
     build_method = resolve_build_method(args.method, current_platform)

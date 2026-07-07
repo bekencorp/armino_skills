@@ -126,6 +126,14 @@ def write_env_field(env_file: Path, key: str, value: str) -> None:
     env_file.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
+def workspace_relative_path(workspace: Path, path: Path) -> str:
+    resolved = path.resolve()
+    try:
+        return resolved.relative_to(workspace.resolve()).as_posix()
+    except ValueError:
+        return str(resolved)
+
+
 def git_env() -> dict[str, str]:
     env = os.environ.copy()
     env["GIT_SSH_COMMAND"] = "ssh -o BatchMode=yes -o ConnectTimeout=5 -o StrictHostKeyChecking=accept-new"
@@ -298,8 +306,9 @@ def action_clone(args: argparse.Namespace, workspace: Path, env_file: Path, chip
     if result.returncode != 0:
         raise DownloadError("ERROR: git clone 失败", 5)
 
+    sdk_dir_value = workspace_relative_path(workspace, target)
     write_env_field(env_file, "CHIP", chip)
-    write_env_field(env_file, "SDK_DIR", str(target))
+    write_env_field(env_file, "SDK_DIR", sdk_dir_value)
     write_env_field(env_file, "SDK_TAG", args.tag)
     ensure_config_launcher(workspace)
 
@@ -316,7 +325,7 @@ def action_clone(args: argparse.Namespace, workspace: Path, env_file: Path, chip
 
 [INFO] 已写入配置文件: {env_file}
        CHIP={chip}
-       SDK_DIR={target}
+       SDK_DIR={sdk_dir_value}
        SDK_TAG={args.tag}
 [INFO] 如需查看/修改配置, 可在工作空间根目录运行 {config_launcher_name()} 打开可视化面板。
 """

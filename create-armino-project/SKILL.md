@@ -10,6 +10,15 @@ license: Apache-2.0
 
 # 创建 ARMINO 方案工程
 
+## 面向客户的沟通
+
+面向不懂内部实现的最终客户，执行命令 / 询问选择 / 报结果时：
+
+1. **先解释再动作**：开面板或跑脚本前，一句话说清「做什么、为什么、需要你做什么」。
+2. **少追问**：能自动查找/推断的（如 SDK 路径）不追问；需客户定夺的（方案目录名 / 工程名）一次问清，并说明填写要求（如工程名用英文+下划线）。
+3. **不外抛原始输出**：脚本的中间信号仅供 AI 判断，对客户只讲结论和下一步，不贴原始日志 / 命令。
+4. **报错说人话**：说清「哪一步、为什么、怎么办」，把「找不到 SDK / 找不到基础工程」等翻成人话并给可操作指引（开面板补 SDK 路径、先下载 SDK 等）。
+
 ## 执行原则
 
 使用 `scripts/create_project.py` 作为统一入口，支持 Linux / Windows / macOS。
@@ -30,7 +39,7 @@ license: Apache-2.0
 位置：工作空间根目录下 `armino_ai_coding.env`，格式为 `KEY=VALUE`（每行一个）：
 
 ```
-SDK_DIR=/home/user/sdk/bk_avdk_smp_sdk
+SDK_DIR=bk_avdk_smp_sdk
 SOLUTION_DIR=solution
 CURRENT_PROJECT=scooter_1280_720
 CHIP=bk7258
@@ -38,7 +47,7 @@ CHIP=bk7258
 
 | 字段 | 说明 | 示例 |
 |------|------|------|
-| `SDK_DIR` | SDK 根目录绝对路径，留空时脚本自动扫描并回填 | `/home/user/sdk/bk_avdk_smp_sdk` |
+| `SDK_DIR` | SDK 根目录路径；相对路径按工作空间解析，留空时脚本自动扫描并回填 | `bk_avdk_smp_sdk` |
 | `SOLUTION_DIR` | 当前方案目录名（相对于工作空间） | `solution` |
 | `CURRENT_PROJECT` | 当前工程名称（`projects/` 下的子目录名） | `scooter_1280_720` |
 | `CHIP` | 编译目标芯片，本 skill 不写入；由 **编译 skill** 使用 | `bk7258` / `bk7259` |

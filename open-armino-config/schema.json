@@ -34,8 +34,8 @@
           "label": "SDK 根目录",
           "label_en": "SDK root directory",
           "type": "path",
-          "help": "SDK 源码根目录的绝对路径，例如 <workspace>/bk_avdk_smp_sdk。首次使用或更换 SDK 时需填写；已与当前路径一致时可留空不修改。",
-          "help_en": "Absolute path to the SDK source root, e.g. <workspace>/bk_avdk_smp_sdk. Fill in on first use or when changing SDK; leave blank to keep the current value."
+          "help": "SDK 源码根目录路径。相对路径按工作空间解析，例如 bk_avdk_smp_sdk；绝对路径也支持。首次使用或更换 SDK 时需填写；已与当前路径一致时可留空不修改。",
+          "help_en": "Path to the SDK source root. Relative paths are resolved from the workspace, e.g. bk_avdk_smp_sdk; absolute paths are also supported. Fill in on first use or when changing SDK; leave blank to keep the current value."
         },
         {
           "key": "SOLUTION_DIR",

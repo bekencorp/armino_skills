@@ -59,16 +59,13 @@ def load_schema():
 def inject_dynamic_defaults(schema, env_file):
     """为依赖 workspace 的字段注入动态默认值。
 
-    schema 里的静态 default 无法表达绝对路径，这里按 env_file 所在目录
-    （即工作空间根）补出 SDK_DIR 的默认 <workspace>/bk_avdk_smp_sdk，
-    与下载 skill 的默认下载目录一致。仅在字段未显式配置 default 时注入。
+    SDK_DIR 支持相对工作空间路径。这里默认使用 SDK 目录名，
+    与下载 skill 的默认下载目录一致，方便工作空间整体复制。
     """
-    workspace = os.path.dirname(os.path.abspath(env_file))
-    default_sdk_dir = os.path.join(workspace, DEFAULT_SDK_DIR_NAME)
     for group in schema.get("groups", []):
         for field in group.get("fields", []):
             if field.get("key") == "SDK_DIR" and not field.get("default"):
-                field["default"] = default_sdk_dir
+                field["default"] = DEFAULT_SDK_DIR_NAME
     return schema
 
 
@@ -244,9 +241,17 @@ def test_bkfil_connection(values):
         data = {}
     state = str(data.get("state") or "")
     capabilities = data.get("capabilities") or {}
+    # Flashing is implemented through BKFIL's public raw_task API, not a
+    # standalone "flash" capability.
     checks = {
-        "flash": _capability_available(capabilities, "flash"),
-        "serial_log": _capability_available(capabilities, "serial_log"),
+        "flash": all(
+            _capability_available(capabilities, name)
+            for name in ("raw_task", "task_events", "file_upload", "file_download")
+        ),
+        "serial_log": all(
+            _capability_available(capabilities, name)
+            for name in ("serial_log", "task_events")
+        ),
     }
 
     if state != "available":

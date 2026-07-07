@@ -87,7 +87,7 @@ def create_env_file(env_file: Path, sdk_path: str, solution_dir: str, current_pr
                 "# ARMINO 工程配置文件",
                 "# 由 create-armino-project skill 使用，请根据实际环境修改",
                 "",
-                "# ARMINO SDK 根目录的绝对路径 (留空时脚本会自动扫描并回填)",
+                "# ARMINO SDK 根目录路径 (相对路径按工作空间解析，留空时脚本会自动扫描并回填)",
                 f"SDK_DIR={sdk_path}",
                 "",
                 "# 当前方案目录名 (相对于工作空间的目录名, 如 solution)",
@@ -100,6 +100,14 @@ def create_env_file(env_file: Path, sdk_path: str, solution_dir: str, current_pr
         ),
         encoding="utf-8",
     )
+
+
+def workspace_relative_path(root: Path, path: Path) -> str:
+    resolved = path.resolve()
+    try:
+        return resolved.relative_to(root.resolve()).as_posix()
+    except ValueError:
+        return str(resolved)
 
 
 def set_env_field(env_file: Path, key: str, value: str, comment: str = "") -> None:
@@ -127,8 +135,8 @@ def set_env_field(env_file: Path, key: str, value: str, comment: str = "") -> No
     env_file.write_text("\n".join(updated_lines) + "\n", encoding="utf-8")
 
 
-def update_env_file(env_file: Path, sdk_path: Path) -> None:
-    set_env_field(env_file, "SDK_DIR", str(sdk_path))
+def update_env_file(root: Path, env_file: Path, sdk_path: Path) -> None:
+    set_env_field(env_file, "SDK_DIR", workspace_relative_path(root, sdk_path))
 
 
 def update_env_project_info(env_file: Path, solution_name: str, project_name: str) -> None:
@@ -140,11 +148,18 @@ def is_valid_sdk_dir(path: Path) -> bool:
     return (path / BASE_PROJECT_REL / "CMakeLists.txt").is_file()
 
 
+def resolve_workspace_path(root: Path, value: str) -> Path:
+    path = Path(value).expanduser()
+    if path.is_absolute():
+        return path.resolve()
+    return (root / path).resolve()
+
+
 def resolve_sdk_dir(root: Path, env_file: Path) -> Path:
     values = read_env_file(env_file)
     cfg_val = values.get("SDK_DIR", "")
     if cfg_val:
-        cfg_path = Path(cfg_val).expanduser()
+        cfg_path = resolve_workspace_path(root, cfg_val)
         if is_valid_sdk_dir(cfg_path):
             return cfg_path.resolve()
         print(
@@ -158,14 +173,14 @@ def resolve_sdk_dir(root: Path, env_file: Path) -> Path:
             print(f"[INFO] 自动检测到 SDK: {found}", file=sys.stderr)
             print(f"[INFO] 已将 SDK_DIR 写入配置文件: {env_file}", file=sys.stderr)
             print(f"[INFO] 如需修改，请编辑 {env_file} 中的 SDK_DIR", file=sys.stderr)
-            update_env_file(env_file, found)
+            update_env_file(root, env_file, found)
             return found
 
     raise CreateProjectError(
         "ERROR: 无法找到 SDK 目录\n\n"
         "请通过以下方式之一配置 SDK 路径:\n"
         f"  方式 1: 创建配置文件 {env_file}，内容为:\n"
-        "    SDK_DIR=/path/to/your/armino/sdk\n\n"
+        "    SDK_DIR=bk_avdk_smp_sdk\n\n"
         f"  方式 2: 将 SDK 目录放到工作空间 {root}/ 下"
     )
 

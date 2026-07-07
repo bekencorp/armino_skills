@@ -70,7 +70,7 @@ The file is auto-created on first skill run; if required fields (e.g. `CHIP`) ar
 | Category | Field | Description |
 |----------|-------|-------------|
 | Chip | `CHIP` | Target chip (`bk7258` / `bk7259`), no default |
-| SDK / Project | `SDK_DIR` | Absolute SDK root path |
+| SDK / Project | `SDK_DIR` | SDK root path; relative paths are resolved from the workspace |
 | | `SOLUTION_DIR` / `CURRENT_PROJECT` | Solution dir / project name |
 | BKFIL | `BKFIL_MODE` | `local` or `remote` |
 | | `BKFIL_PORT` / `BKFIL_REMOTE_HOST` | Serial port / remote host (required for remote) |
