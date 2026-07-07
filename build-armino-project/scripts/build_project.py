@@ -339,6 +339,16 @@ def docker_user_options(current_platform: str) -> list[str]:
     return ["-u", str(os.getuid())]
 
 
+def prepare_docker_build_dir(project_dir: Path, chip: str, project_name: str) -> None:
+    """Ensure build output parent exists on host before Docker bind mount.
+
+    On Windows Docker Desktop, container-side mkdir can fail if the bind-mounted
+    parent path does not exist on the host yet.
+    """
+    build_out = project_dir / "build" / chip / project_name
+    build_out.mkdir(parents=True, exist_ok=True)
+
+
 def run_docker_build(
     sdk_dir: Path,
     solution_root: Path,
@@ -362,6 +372,7 @@ def run_docker_build(
         f"/solution/{project_rel}",
         *docker_user_options(current_platform),
         f"{DOCKER_IMAGE}:{tag}",
+        "make",
         chip,
         *(extra_args or []),
         "SDK_DIR=/armino",
@@ -482,6 +493,7 @@ def main() -> int:
 
     extra_args: list[str] = []
     if build_method == "docker":
+        prepare_docker_build_dir(project_dir, chip, project_name)
         exit_code = run_docker_build(sdk_dir, solution_root, project_name, chip, current_platform, extra_args)
     else:
         exit_code = run_make_build(project_dir, sdk_dir, chip, extra_args)
