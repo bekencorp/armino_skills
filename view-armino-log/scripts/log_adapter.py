@@ -439,6 +439,57 @@ class LineFilter:
         return True
 
 
+class TaskLogLineBuffer:
+    def __init__(self) -> None:
+        self.buffers: Dict[str, str] = {}
+        self.connection_by_task: Dict[str, str] = {}
+
+    def push(self, event: Dict[str, Any]) -> List[str]:
+        task_id = str(event.get("task_id") or "")
+        connection_id = str(event.get("connection_id") or "")
+        if task_id:
+            previous_connection = self.connection_by_task.get(task_id)
+            if previous_connection is not None and previous_connection != connection_id:
+                self.buffers.pop(self._key(task_id, previous_connection), None)
+            self.connection_by_task[task_id] = connection_id
+        key = self._key(task_id, connection_id)
+        text = self._event_text(event)
+        if not text:
+            return []
+        merged = self.buffers.get(key, "") + text
+        parts = merged.split("\n")
+        self.buffers[key] = parts.pop() if parts else ""
+        return [line for line in parts if line]
+
+    def flush_task(self, task_id: str) -> List[str]:
+        lines: List[str] = []
+        prefix = "{}:".format(task_id)
+        for key in list(self.buffers):
+            if key.startswith(prefix):
+                rest = self.buffers.pop(key)
+                if rest:
+                    lines.append(rest)
+        if task_id:
+            self.connection_by_task.pop(task_id, None)
+        return lines
+
+    @staticmethod
+    def _key(task_id: str, connection_id: str) -> str:
+        return "{}:{}".format(task_id, connection_id)
+
+    @staticmethod
+    def _event_text(event: Dict[str, Any]) -> str:
+        data_base64 = str(event.get("data_base64") or "")
+        if data_base64:
+            try:
+                raw = base64.b64decode(data_base64, validate=False)
+            except (ValueError, TypeError):
+                raw = b""
+            if raw:
+                return raw.decode("utf-8", errors="replace").replace("\r\n", "\n").replace("\r", "\n")
+        return str(event.get("text") or event.get("message") or "").replace("\r\n", "\n").replace("\r", "\n")
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     parser = build_parser()
     args = parser.parse_args(sys.argv[1:] if argv is None else argv)
@@ -579,6 +630,7 @@ def consume_events(
     expect_re = re.compile(task.expect) if task.expect else None
     expect_deadline = time.time() + task.expect_timeout if expect_re else 0
     duration_deadline = time.time() + task.duration if task.duration > 0 else 0
+    line_buffer = TaskLogLineBuffer()
     while not stop.is_set():
         if not write_error.empty():
             raise write_error.get()
@@ -597,37 +649,27 @@ def consume_events(
             code = handle_stream_closed(api, task_id, events, recorder, task.message_lang)
             if code is None:
                 continue
+            flush_task_log_buffer(task_id, line_buffer, recorder, line_filter, task, expect_re, api)
             return code
         event_type = str(event.get("type") or "")
         if event_type == "task_log":
             direction = str(event.get("direction") or "").lower()
             source = str(event.get("source") or "")
-            message = str(event.get("text") or event.get("message") or "")
             label = "RX" if direction == "rx" else "TX" if direction == "tx" else "SYS"
             display_label = display_direction(label, source, task.no_source)
-            if label == "RX":
-                for line in split_lines(message):
-                    if line_filter.match(line):
-                        recorder.emit(display_label, line)
-                    if CRASH_RE.search(line):
-                        recorder.emit("SYS", "CRASH_HINT: {}".format(line), to_file=False)
-                    if expect_re and expect_re.search(line):
-                        recorder.emit("SYS", "EXPECT_HIT: {}".format(task.expect))
-                        api.cancel(task_id, "expect_hit")
-                        return EXIT_OK
-            elif label == "TX":
-                for line in split_lines(message):
-                    recorder.emit(display_label, line)
-            else:
-                if message:
-                    recorder.emit("SYS", message, to_file=False)
+            for line in line_buffer.push(event):
+                if emit_task_log_line(label, display_label, line, recorder, line_filter, task, expect_re, api, task_id):
+                    return EXIT_OK
         elif event_type == "task_completed":
+            flush_task_log_buffer(task_id, line_buffer, recorder, line_filter, task, expect_re, api)
             recorder.emit("SYS", "TASK_COMPLETED:{}".format(json.dumps(event.get("result") or {}, ensure_ascii=False)), to_file=False)
             return EXIT_OK
         elif event_type == "task_failed":
+            flush_task_log_buffer(task_id, line_buffer, recorder, line_filter, task, expect_re, api)
             recorder.emit("SYS", "TASK_FAILED:{}".format(json.dumps(event.get("error") or {}, ensure_ascii=False)), to_file=False)
             return EXIT_ERROR
         elif event_type == "task_cancelled":
+            flush_task_log_buffer(task_id, line_buffer, recorder, line_filter, task, expect_re, api)
             emit_task_cancelled(recorder, cancellation_reason(event), task.message_lang)
             return EXIT_OK
         elif event_type in {"task_suspended", "task_resuming", "task_resumed"}:
@@ -635,6 +677,7 @@ def consume_events(
         elif event_type == "baudrate_changed":
             recorder.emit("SYS", format_baudrate_changed(event), to_file=False)
         elif event_type == "disconnected":
+            flush_task_log_buffer(task_id, line_buffer, recorder, line_filter, task, expect_re, api)
             recorder.emit("SYS", format_disconnected(event), to_file=False)
             return EXIT_ERROR
         elif event_type in {"task_started", "task_heartbeat", "task_progress"}:
@@ -642,6 +685,46 @@ def consume_events(
         else:
             recorder.emit("SYS", "TASK_EVENT:{}".format(json.dumps(event, ensure_ascii=False)), to_file=False)
     return EXIT_OK
+
+
+def emit_task_log_line(
+    label: str,
+    display_label: str,
+    line: str,
+    recorder: Recorder,
+    line_filter: LineFilter,
+    task: LogTask,
+    expect_re: Optional[re.Pattern[str]],
+    api: BkfilApi,
+    task_id: str,
+) -> bool:
+    if label == "RX":
+        if line_filter.match(line):
+            recorder.emit(display_label, line)
+        if CRASH_RE.search(line):
+            recorder.emit("SYS", "CRASH_HINT: {}".format(line), to_file=False)
+        if expect_re and expect_re.search(line):
+            recorder.emit("SYS", "EXPECT_HIT: {}".format(task.expect))
+            api.cancel(task_id, "expect_hit")
+            return True
+    elif label == "TX":
+        recorder.emit(display_label, line)
+    elif line:
+        recorder.emit("SYS", line, to_file=False)
+    return False
+
+
+def flush_task_log_buffer(
+    task_id: str,
+    line_buffer: TaskLogLineBuffer,
+    recorder: Recorder,
+    line_filter: LineFilter,
+    task: LogTask,
+    expect_re: Optional[re.Pattern[str]],
+    api: BkfilApi,
+) -> None:
+    for line in line_buffer.flush_task(task_id):
+        emit_task_log_line("RX", display_direction("RX", "device", task.no_source), line, recorder, line_filter, task, expect_re, api, task_id)
 
 
 def format_task_transition(event: Dict[str, Any]) -> str:
@@ -1030,10 +1113,10 @@ def safe_console_write(line: str) -> None:
 
 
 def print_error(error: LogError) -> None:
-    print("ERROR:{}".format(error.message))
-    print("{}:{}".format(error.code, error.message))
+    safe_console_write("ERROR:{}".format(error.message))
+    safe_console_write("{}:{}".format(error.code, error.message))
     if error.details:
-        print("DETAILS:{}".format(json.dumps(error.details, ensure_ascii=False)))
+        safe_console_write("DETAILS:{}".format(json.dumps(error.details, ensure_ascii=False)))
 
 
 if __name__ == "__main__":
