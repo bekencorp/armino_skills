@@ -61,11 +61,10 @@ license: Apache-2.0
 
 #### 0) 优先：可视化配置面板（推荐）
 
-需要用户补充/确认配置时，**优先**打开可视化配置面板，让用户在网页表单里一次性填写并保存（比逐项追问更友好）：
+需要用户补充/确认配置时，**优先**打开可视化配置面板：
 
 ```bash
-# open-armino-config 是同级 Skill（与本 Skill 同在 armino_skills 目录下），跨平台统一用 open_config.py 调用；工作目录保持工作空间根
-python3 "<SKILL_DIR>/../open-armino-config/open_config.py" --focus sdk --oneshot
+python3 "<SKILL_DIR>/../open-armino-config/open_config.py" --workspace <工作空间根> --focus sdk --oneshot
 ```
 
 面板会打开本地网页、写回 `armino_ai_coding.env` 后自动退出（退出码 0）。命令返回后**重新读取 `armino_ai_coding.env`** 继续本流程。
@@ -76,7 +75,7 @@ python3 "<SKILL_DIR>/../open-armino-config/open_config.py" --focus sdk --oneshot
 运行脚本的扫描模式，自动发现可用的 SDK、方案目录和工程：
 
 ```bash
-python3 "<SKILL_DIR>/scripts/build_project.py" --action scan
+python3 "<SKILL_DIR>/scripts/build_project.py" --workspace <工作空间根> --action scan
 ```
 
 脚本会输出结构化结果，格式为：
@@ -126,7 +125,7 @@ SCAN_PROJECT:<方案目录名>/<工程名>
 | 途径 | 说明 |
 |------|------|
 | 官方下载 | https://dl.bekencorp.com/tools/arminosdk/docker_img/armino-idk ，按页面提供的文件名下载（常见前缀 `bekencorp-armino-idk-`，后缀可能是 `.tar`、`.tar.gz`、`.tar.gz.bin` 等，以站点为准） |
-| 离线拷贝 | U 盘、内网共享或发布包拷贝到本机，文件名以实际为准 |
+| 离线拷贝 | U 盘或内网共享拷贝到本机，文件名以实际为准 |
 | 在线拉取 | 可选：`docker pull bekencorp/armino-idk:<tag>`（tag ≥ `1.0`）；失败时用离线包 |
 
 **不应默认**工作空间内已有镜像文件；无镜像时提示用户从下载站或离线渠道获取。
@@ -154,12 +153,12 @@ docker load -i /path/to/bekencorp-armino-idk-1.5.tar
 
 > **路径约定（重要）**：本 Skill 可能被安装在不同根目录下（工作空间 `.cursor/skills/`、`~/.cursor/`、`.claude`、`.agent` 等），**不要**假设固定安装路径。下文用 `<SKILL_DIR>` 表示**本 Skill（build-armino-project）所在目录的绝对路径**（Agent 已知），脚本即 `<SKILL_DIR>/scripts/build_project.py`。
 >
-> **执行方式**：始终**保持当前工作目录为工作空间根**（脚本以当前目录作为工作空间根来定位 `armino_ai_coding.env` 与工程目录），并**用脚本的绝对路径**调用；**不要** `cd` 到 Skill 目录再执行，否则会找不到 `armino_ai_coding.env`。
+> **工作空间定位**：脚本按 `--workspace` > `WORKSPACE_DIR` > 向上查找 `armino_ai_coding.env` > `cwd` 的顺序定位工作空间根。Agent 默认应传 `--workspace <工作空间根>`，并用脚本的绝对路径调用；不要依赖当前目录是否刚好在工程根。
 
-在工作空间根目录运行 Skill 脚本，**无需向用户确认参数**。Linux/macOS 通常使用 `python3`，Windows 使用 `python` 或配置中的 Python 解释器：
+用脚本绝对路径和 `--workspace` 运行 Skill 脚本，无需向用户确认参数：
 
 ```bash
-python3 "<SKILL_DIR>/scripts/build_project.py"
+python3 "<SKILL_DIR>/scripts/build_project.py" --workspace <工作空间根>
 ```
 
 脚本自动从 `armino_ai_coding.env` 读取配置，并遵循以下默认策略：
@@ -181,23 +180,23 @@ python3 "<SKILL_DIR>/scripts/build_project.py"
 | `--action clean` | 仅清除构建产物 |
 | `--action menuconfig` | 仅打印 menuconfig 手动执行指引，不直接打开交互界面 |
 
-示例（均在工作空间根目录执行，`<SKILL_DIR>` 见上文路径约定）：
+示例：
 
 ```bash
 # 默认编译（Linux Docker 优先、Windows/macOS Docker only、自动检测 clean）
-python3 "<SKILL_DIR>/scripts/build_project.py"
+python3 "<SKILL_DIR>/scripts/build_project.py" --workspace <工作空间根>
 
 # 强制本地 make（仅 Linux）
-python3 "<SKILL_DIR>/scripts/build_project.py" --method make
+python3 "<SKILL_DIR>/scripts/build_project.py" --workspace <工作空间根> --method make
 
 # 强制清除后重编
-python3 "<SKILL_DIR>/scripts/build_project.py" --clean
+python3 "<SKILL_DIR>/scripts/build_project.py" --workspace <工作空间根> --clean
 
 # 仅 clean
-python3 "<SKILL_DIR>/scripts/build_project.py" --action clean
+python3 "<SKILL_DIR>/scripts/build_project.py" --workspace <工作空间根> --action clean
 
 # 打印 menuconfig 手动执行指引
-python3 "<SKILL_DIR>/scripts/build_project.py" --action menuconfig
+python3 "<SKILL_DIR>/scripts/build_project.py" --workspace <工作空间根> --action menuconfig
 ```
 
 **注意**：menuconfig 需要交互式终端。当前 Python 入口不直接执行交互式 menuconfig；Linux 本地 make 会打印 AP/CP menuconfig 命令，Docker menuconfig 暂未接入。
@@ -246,11 +245,11 @@ python3 "<SKILL_DIR>/scripts/build_project.py" --action menuconfig
 
 | 场景 | 本地 make（仅 Linux） | Docker |
 |------|----------------------|--------|
-| 编译 | `make <chip> SDK_DIR=<sdk>` | `python3 <SKILL_DIR>/scripts/build_project.py --method docker` |
-| 清除 | `rm -rf build/` | `python3 <SKILL_DIR>/scripts/build_project.py --action clean` |
+| 编译 | `make <chip> SDK_DIR=<sdk>` | `python3 <SKILL_DIR>/scripts/build_project.py --workspace <工作空间根> --method docker` |
+| 清除 | `rm -rf build/` | `python3 <SKILL_DIR>/scripts/build_project.py --workspace <工作空间根> --action clean` |
 | menuconfig | `make <chip> SDK_DIR=<sdk> <chip>_ap_menuconfig` / `make <chip> SDK_DIR=<sdk> <chip>_cp_menuconfig` | 暂未接入交互式 Docker menuconfig |
 
-本地 make 需在工程目录下执行；Skill 入口命令需在工作空间根目录执行。
+本地 make 需在工程目录下执行；Skill Python 入口命令默认传 `--workspace <工作空间根>`。
 
 ## Agent 执行检查清单
 
@@ -261,5 +260,5 @@ python3 "<SKILL_DIR>/scripts/build_project.py" --action menuconfig
 | 配置文件 | `<workspace>/armino_ai_coding.env` 三项齐全 |
 | Docker 环境 | 见「Docker 环境安装」，`docker info` 成功 |
 | 编译镜像 | `docker images bekencorp/armino-idk` 有 tag ≥ 1.0 |
-| Python 入口 | `<SKILL_DIR>/scripts/build_project.py` 存在 |
+| Python 入口 | `<SKILL_DIR>/scripts/build_project.py` 存在，调用时传 `--workspace <工作空间根>` |
 | 工程入口 | `<工程目录>/Makefile` 存在 |

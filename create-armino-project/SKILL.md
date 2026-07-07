@@ -41,7 +41,7 @@ CHIP=bk7258
 | `SDK_DIR` | SDK 根目录绝对路径，留空时脚本自动扫描并回填 | `/home/user/sdk/bk_avdk_smp_sdk` |
 | `SOLUTION_DIR` | 当前方案目录名（相对于工作空间） | `solution` |
 | `CURRENT_PROJECT` | 当前工程名称（`projects/` 下的子目录名） | `scooter_1280_720` |
-| `CHIP` | 编译目标芯片，本 skill 不写入/不要求；由 **编译 skill** 使用 | `bk7258` / `bk7259` |
+| `CHIP` | 编译目标芯片，本 skill 不写入；由 **编译 skill** 使用 | `bk7258` / `bk7259` |
 
 ## 工作流程
 
@@ -58,24 +58,26 @@ SDK 路径不需要用户手动填写，脚本会自动查找。**不需要询�
 
 ### Step 2: 执行创建脚本
 
-运行 Skill 附带的自动化脚本（路径相对于本 Skill 目录）：
+运行 Skill 附带的自动化脚本（`<SKILL_DIR>` 为本 skill 目录，显式传入工作空间根）：
 
 ```bash
-python3 scripts/create_project.py <方案目录名> <工程名称>
+python3 "<SKILL_DIR>/scripts/create_project.py" --workspace <工作空间根> <方案目录名> <工程名称>
 ```
 
-如果运行环境中 Python 命令名为 `python` 或 `py`（常见于 Windows），可等价使用：
+Windows 可使用：
 
 ```powershell
-python scripts/create_project.py <方案目录名> <工程名称>
+python "<SKILL_DIR>\scripts\create_project.py" --workspace <工作空间根> <方案目录名> <工程名称>
 ```
+
+脚本按 `--workspace` > `WORKSPACE_DIR` > 向上查找 `armino_ai_coding.env` > `cwd` 的顺序定位工作空间；Agent 默认传 `--workspace`。
 
 **如果脚本报错找不到 SDK**（或需要用户补充 `SDK_DIR` 等配置），**优先**运行以下命令打开
 可视化配置面板让用户填写，保存后重新执行本脚本；仅在无浏览器/图形环境时才回退到
 AskQuestion 询问或让用户手改 `armino_ai_coding.env`：
 
 ```bash
-python3 ../open-armino-config/open_config.py --focus sdk --oneshot
+python3 "<SKILL_DIR>/../open-armino-config/open_config.py" --workspace <工作空间根> --focus sdk --oneshot
 ```
 
 **如果脚本报错找不到基础工程 `projects/app`**，说明 SDK 未下载或不完整：先用

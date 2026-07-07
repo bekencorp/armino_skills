@@ -33,7 +33,19 @@ class BuildError(Exception):
     pass
 
 
-def workspace_dir() -> Path:
+def workspace_dir(explicit: str = "") -> Path:
+    if explicit:
+        return Path(explicit).expanduser().resolve()
+    env_ws = os.environ.get("WORKSPACE_DIR", "").strip()
+    if env_ws:
+        return Path(env_ws).expanduser().resolve()
+    probe = Path.cwd().resolve()
+    while True:
+        if (probe / "armino_ai_coding.env").is_file():
+            return probe
+        if probe.parent == probe:
+            break
+        probe = probe.parent
     return Path.cwd().resolve()
 
 
@@ -56,6 +68,7 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument("--clean", action="store_true", help="强制编译前清除旧产物")
     parser.add_argument("--no-clean", action="store_true", help="强制不清除")
+    parser.add_argument("--workspace", default="", help="工作空间根目录")
     return parser.parse_args()
 
 
@@ -432,7 +445,7 @@ def print_menuconfig_hint(build_method: str, project_dir: Path, sdk_dir: Path, c
 
 def main() -> int:
     args = parse_args()
-    root = workspace_dir()
+    root = workspace_dir(args.workspace)
 
     if args.clean and args.no_clean:
         raise BuildError("ERROR: --clean 和 --no-clean 不能同时使用")

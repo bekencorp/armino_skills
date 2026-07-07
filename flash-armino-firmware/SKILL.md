@@ -24,7 +24,7 @@ license: Apache-2.0
 3. `references/raw-task-commands.md`：`raw_task.args` 的 `bk_loader` 子命令参数组装方式。
 4. `api.md` 约束公共 API 边界；`raw-task-commands.md` 只用于组装传给 BKFIL 托管 `bk_loader` 的参数数组。
 
-> **前置条件**：需 **BKFIL ≥ 4.1.3**（桌面烧录工具，下载地址：<https://dl.bekencorp.com/tools/bkfil/v4>）。启动 BKFIL 后其公共能力服务会**自动就绪**，无需单独启动 server。Skill 不会自行拉起 BKFIL。
+> **前置条件**：需 **BKFIL ≥ 4.1.3**（下载地址：<https://dl.bekencorp.com/tools/bkfil/v4>）。Skill 不自行拉起 BKFIL。
 
 协议流程：
 
@@ -52,9 +52,7 @@ BKFIL 连接配置与日志 skill 共用，由配置面板 `bkfil` 分组管理�
 | `local`（默认） | `BKFIL_PORT` | `http://127.0.0.1:17631` |
 | `remote` | `BKFIL_REMOTE_HOST` + `BKFIL_PORT` | `http://<BKFIL_REMOTE_HOST>:17631` |
 
-远程固件不再需要 SMB / scp / 路径映射。脚本会把本地 `all-app.bin` 通过 `POST /v1/files/upload?purpose=raw_input&name=all-app.bin` 上传给 BKFIL，使用 BKFIL 返回的本机 `path` 组装 `raw_task.args` 发起烧录。
-
-**Cursor Remote SSH** 场景（SSH 到 Linux 工程机，BKFIL 在 Windows 本机）：对 skill 而言 BKFIL 不在当前执行环境，应选 `remote` 并填写 Windows 机器的局域网 IP。
+脚本会把本地 `all-app.bin` 通过 `POST /v1/files/upload?purpose=raw_input&name=all-app.bin` 上传给 BKFIL，使用 BKFIL 返回的本机 `path` 组装 `raw_task.args` 发起烧录。
 
 ## 配置字段
 
@@ -80,11 +78,10 @@ BKFIL 连接配置与日志 skill 共用，由配置面板 `bkfil` 分组管理�
 
 ## 配置缺失时：优先打开配置面板并回填
 
-当 `armino_ai_coding.env` 缺少必要字段，**优先**运行配置面板让用户在网页表单里填写并保存，面板会增量回填 `armino_ai_coding.env`（保留注释），保存后重试；仅在无浏览器/图形环境时才回退到 AskQuestion 或让用户手改 `armino_ai_coding.env`：
+当 `armino_ai_coding.env` 缺少必要字段，优先运行配置面板；保存后重新读取配置并重试：
 
 ```bash
-# open-armino-config 为同级 Skill，跨平台统一用 open_config.py（Windows 用 py/python 调用；详见 open-armino-config）
-python3 "<SKILL_DIR>/../open-armino-config/open_config.py" --focus bkfil --oneshot
+python3 "<SKILL_DIR>/../open-armino-config/open_config.py" --workspace <工作空间根> --focus bkfil --oneshot
 ```
 
 常见缺失场景：
@@ -97,23 +94,23 @@ CLI 传参（`--mode` / `--remote-host` / `--port` / `--baudrate` 等）同样�
 
 ## 使用方式
 
-> 脚本默认从当前工作目录读取 `armino_ai_coding.env`，需在工作空间根运行，或用 `--workspace` 指定。（`<SKILL_DIR>` 为本 skill 目录）
+> 脚本按 `--workspace` > `WORKSPACE_DIR` > 向上查找 `armino_ai_coding.env` > `cwd` 的顺序定位工作空间根。Agent 默认传 `--workspace <工作空间根>`。（`<SKILL_DIR>` 为本 skill 目录）
 
 ```bash
-python3 "<SKILL_DIR>/scripts/flash_adapter.py" --action scan
+python3 "<SKILL_DIR>/scripts/flash_adapter.py" --workspace <工作空间根> --action scan
 
 # 本机 BKFIL 烧录（BKFIL_MODE=local 或留空）
-python3 "<SKILL_DIR>/scripts/flash_adapter.py" --action download --port COM8
+python3 "<SKILL_DIR>/scripts/flash_adapter.py" --workspace <工作空间根> --action download --port COM8
 
 # 局域网远程 BKFIL 烧录（回写 BKFIL_MODE=remote、BKFIL_REMOTE_HOST）
-python3 "<SKILL_DIR>/scripts/flash_adapter.py" --action download --remote-host 192.168.1.20 --port COM8
+python3 "<SKILL_DIR>/scripts/flash_adapter.py" --workspace <工作空间根> --action download --remote-host 192.168.1.20 --port COM8
 
 # 通用 raw_task：读取 0x0-0x100 flash 区域（输出路径必须是 BKFIL 所在机器可访问的本机路径）
-python3 "<SKILL_DIR>/scripts/flash_adapter.py" --action raw-task --port COM8 \
+python3 "<SKILL_DIR>/scripts/flash_adapter.py" --workspace <工作空间根> --action raw-task --port COM8 \
   --raw-args-json '["read","-p","COM8","-o","D:/dump","-f","read-com8.bin@0x0-0x100"]'
 
 # 也可把 raw args 放在 --raw-args 后，每个 option/value 独立传入
-python3 "<SKILL_DIR>/scripts/flash_adapter.py" --action raw-task --port COM8 \
+python3 "<SKILL_DIR>/scripts/flash_adapter.py" --workspace <工作空间根> --action raw-task --port COM8 \
   --raw-args read -p COM8 -o D:/dump -f read-com8.bin@0x0-0x100
 ```
 
@@ -122,7 +119,7 @@ python3 "<SKILL_DIR>/scripts/flash_adapter.py" --action raw-task --port COM8 \
 | 参数 | 说明 |
 | --- | --- |
 | `--action` | `scan` / `download` / `raw-task` / `raw` |
-| `--workspace` | 工作空间路径，默认当前目录 |
+| `--workspace` | 工作空间根目录（优先级最高；未传时依次查 `WORKSPACE_DIR`、向上查找 env、cwd） |
 | `--chip` | 目标芯片，并写回 `CHIP` |
 | `--mode` | BKFIL 连接模式 `local` / `remote`，并写回 `BKFIL_MODE` |
 | `--remote-host` | 远程 BKFIL 主机，并写回 `BKFIL_MODE=remote` 与 `BKFIL_REMOTE_HOST` |

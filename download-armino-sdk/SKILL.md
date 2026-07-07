@@ -23,8 +23,6 @@ BK7258 与 BK7259 共用同一个 `bk_avdk_smp` 仓库，仅 **TAG 前缀不同*
 
 - BK7258 与 BK7259 共用同一个 `bk_avdk_smp` 仓库，靠 TAG 主版本前缀区分：目标芯片的 TAG **必须以其对应前缀开头**，其他 TAG 属于别的芯片，脚本会自动过滤，**绝不展示给用户**。
 
-> 维护者：新增芯片时，在 `scripts/download_sdk.sh` 的 `resolve_chip_profile()` 中增加该芯片的 `TAG_PREFIX`，并在本表同步一行即可（无需再维护任何"已验证 TAG"）。
-
 ## 仓库地址
 
 三个源同时支持 HTTPS 和 SSH 两种协议，脚本会**先尝试 HTTPS、失败后回退到 SSH**：
@@ -42,12 +40,7 @@ SSH 探测通过 `BatchMode=yes ConnectTimeout=5 StrictHostKeyChecking=accept-ne
 
 ## 工作流程
 
-> **重要（工作空间定位）**：脚本按 **cwd → 向上查找 `armino_ai_coding.env` → cwd** 的顺序确定工作空间根，**不**从脚本自身位置反推。因为 skills 可能装在**用户目录**（如 `~/.cursor/skills/armino_skills/`），此时脚本位置和当前工程无关。
-> 因此 Agent 调用脚本时**必须**满足其一：
-> - 在命令前显式加 `WORKSPACE_DIR=<工作空间绝对路径>`（**推荐**，最稳妥，与安装位置、cwd 无关）；或
-> - 保证命令的当前工作目录就是工作空间根。
->
-> **切勿 `cd` 进 skill 目录再运行**，否则 SDK 会被下到 skill 目录里。下文示例统一用 `$SKILL_DIR` 表示**本 skill 的实际安装目录**（即 `download-armino-sdk`，Agent 用真实绝对路径替换）。
+> **工作空间定位**：脚本按 `--workspace` > `WORKSPACE_DIR` > 向上查找 `armino_ai_coding.env` > `cwd` 的顺序确定工作空间根。Agent 默认传 `--workspace <工作空间根>`，不要依赖当前目录。
 
 ### Step 0: 确认目标芯片与下载目录
 
@@ -68,7 +61,7 @@ SSH 探测通过 `BatchMode=yes ConnectTimeout=5 StrictHostKeyChecking=accept-ne
 ### Step 1: 探测可达源
 
 ```bash
-WORKSPACE_DIR=<工作空间根> bash "$SKILL_DIR/scripts/download_sdk.sh" --action probe
+python3 "<SKILL_DIR>/scripts/download_sdk.py" --workspace <工作空间根> --action probe
 ```
 
 脚本会按 Gitee → GitHub → GitLab 顺序探测，每个源依次尝试 HTTPS 和 SSH，
@@ -83,7 +76,7 @@ SOURCE_UNAVAILABLE:gitee
 冒号分隔三段：`SOURCE_AVAILABLE:<name>:<protocol>`。Agent 解析时可只读 `<name>`
 判断是否可用，protocol 字段仅作信息展示。
 
-**macOS**：系统默认无 GNU `timeout`，当前脚本已用 `gtimeout` 或后台轮询实现同等超时。若 probe 仍全失败，先用 `git ls-remote <仓库 URL> HEAD` 确认网络，再直接执行 Step 6 的 `clone`。
+Agent 必须调用 `scripts/download_sdk.py`。
 
 ### Step 2: 选源
 
@@ -96,7 +89,7 @@ SOURCE_UNAVAILABLE:gitee
 ### Step 3: 列出 TAG
 
 ```bash
-WORKSPACE_DIR=<工作空间根> bash "$SKILL_DIR/scripts/download_sdk.sh" --action list-tags \
+python3 "<SKILL_DIR>/scripts/download_sdk.py" --workspace <工作空间根> --action list-tags \
     --source <gitlab|github|gitee> --chip <bk7258|bk7259>
 ```
 
@@ -111,9 +104,9 @@ TAG:release/v4.0.1.3
 
 ### Step 4: 让用户选 TAG
 
-用 AskQuestion 列出 TAG（已按版本号倒序），**把最新的 TAG 作为默认推荐项**，其余按从新到旧排列，不做任何"已验证 / 推荐 / 需回归"标记。
+用 AskQuestion 列出 TAG（已按版本号倒序），把最新的 TAG 作为默认推荐项，其余按从新到旧排列。
 
-建议显示前 5 个最新 TAG；如果用户想看更多、或想用某个具体旧版本，可以让用户直接输入 TAG 名。
+默认显示前 5 个最新 TAG；用户指定具体 TAG 时，直接使用该 TAG。
 
 ### Step 5: 处理已存在目录
 
@@ -128,7 +121,7 @@ TAG:release/v4.0.1.3
 ### Step 6: 执行下载
 
 ```bash
-WORKSPACE_DIR=<工作空间根> bash "$SKILL_DIR/scripts/download_sdk.sh" --action clone \
+python3 "<SKILL_DIR>/scripts/download_sdk.py" --workspace <工作空间根> --action clone \
     --source <X> --tag <Y> --chip <bk7258|bk7259> --dir <Step0 选定路径>
 ```
 
@@ -142,7 +135,7 @@ SDK_DIR=<绝对路径>
 SDK_TAG=release/v4.0.1
 ```
 
-2. 按当前系统在工作空间根目录**幂等生成配置面板便捷入口**（已存在则跳过）：Linux/macOS 为 `armino_ai_coding_config.sh`，Windows 为 `armino_ai_coding_config.cmd`。之后用户想手动查看/修改配置，直接在根目录运行该入口即可打开可视化面板，无需进入 skills 深层目录。
+2. 按当前系统在工作空间根目录幂等生成配置面板便捷入口：Linux/macOS 为 `armino_ai_coding_config.sh`，Windows 为 `armino_ai_coding_config.cmd`。
 
 ### Step 7: 报告结果
 
@@ -169,10 +162,11 @@ SDK_TAG=release/v4.0.1
 | `--chip <bk7258\|bk7259>` | 视情况 | 目标芯片（**无默认值**；取 `--chip` 或 `armino_ai_coding.env` 的 `CHIP`。`list-tags`/`clone` 缺芯片会直接报错，提示用 `--chip` 指定；`probe` 与芯片无关，可不传） |
 | `--dir <path>` | 否 | 下载目标目录（默认 `<workspace>/bk_avdk_smp_sdk`，相对路径相对工作空间） |
 | `--force` | 否 | 与 `--action clone` 配合使用，目标存在时直接删除重建 |
+| `--workspace <path>` | 否 | 显式指定工作空间根（优先级最高） |
 
 ## 不做的事
 
 - 不实现 GitLab token 注入。鉴权依赖用户本地 git credential helper / SSH key。
 - 不强制用户在 HTTPS 与 SSH 之间二选一，脚本自动 HTTPS → SSH fallback。
 - 不做 git submodule 自动拉取。
-- 不动其他 skills 的脚本逻辑，仅在 `armino_ai_coding.env` 中追加可选字段。
+- 不改变 SDK 仓库内容，仅在 `armino_ai_coding.env` 中追加可选字段。

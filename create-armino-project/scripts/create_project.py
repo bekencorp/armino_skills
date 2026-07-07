@@ -16,6 +16,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import shutil
 import sys
@@ -35,12 +36,25 @@ def parse_args() -> argparse.Namespace:
         description="Create an ARMINO solution project from SDK projects/app.",
         formatter_class=argparse.RawTextHelpFormatter,
     )
-    parser.add_argument("solution_dir", help="方案根目录名 (在当前工作目录下创建)")
+    parser.add_argument("solution_dir", help="方案根目录名 (在工作空间根目录下创建)")
     parser.add_argument("project_name", help="工程名称 (英文+下划线, 如 scooter_1280_720)")
+    parser.add_argument("--workspace", default="", help="工作空间根目录")
     return parser.parse_args()
 
 
-def workspace_dir() -> Path:
+def workspace_dir(explicit: str = "") -> Path:
+    if explicit:
+        return Path(explicit).expanduser().resolve()
+    env_ws = os.environ.get("WORKSPACE_DIR", "").strip()
+    if env_ws:
+        return Path(env_ws).expanduser().resolve()
+    probe = Path.cwd().resolve()
+    while True:
+        if (probe / ENV_FILE_NAME).is_file():
+            return probe
+        if probe.parent == probe:
+            break
+        probe = probe.parent
     return Path.cwd().resolve()
 
 
@@ -346,7 +360,7 @@ def create_project(root: Path, solution_name: str, project_name: str) -> None:
 def main() -> int:
     args = parse_args()
     try:
-        create_project(workspace_dir(), args.solution_dir, args.project_name)
+        create_project(workspace_dir(args.workspace), args.solution_dir, args.project_name)
     except CreateProjectError as exc:
         print(str(exc), file=sys.stderr)
         return 1

@@ -74,7 +74,7 @@ def _build_root_launcher_sh(workspace_dir):
         target_line = 'TARGET="' + path + '"'
     return (
         "#!/usr/bin/env bash\n"
-        "# ARMINO AI 编码配置面板便捷入口（由 skill 首次打开配置时自动生成，可安全删除/提交）。\n"
+        "# ARMINO AI 编码配置面板便捷入口。\n"
         "# 编辑 armino_ai_coding.env，无需进入 skills 深层目录：\n"
         "#   ./armino_ai_coding_config.sh [--focus chip|sdk|bkfil|flash|log] [--oneshot] [--port N] [--no-browser]\n"
         "set -euo pipefail\n"

@@ -33,6 +33,22 @@ EXIT_ERROR = 1
 EXIT_CONFIG = 2
 
 
+def find_workspace_dir(explicit: str = "") -> Path:
+    if explicit:
+        return Path(explicit).expanduser().resolve()
+    env_ws = os.environ.get("WORKSPACE_DIR", "").strip()
+    if env_ws:
+        return Path(env_ws).expanduser().resolve()
+    probe = Path.cwd().resolve()
+    while True:
+        if (probe / "armino_ai_coding.env").is_file():
+            return probe
+        if probe.parent == probe:
+            break
+        probe = probe.parent
+    return Path.cwd().resolve()
+
+
 class FlashError(Exception):
     def __init__(
         self,
@@ -392,7 +408,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser = build_parser()
     args = parser.parse_args(sys.argv[1:] if argv is None else argv)
     try:
-        workspace = Path(args.workspace).resolve() if args.workspace else Path.cwd().resolve()
+        workspace = find_workspace_dir(args.workspace)
         config = Config.load(workspace, args.chip)
         apply_cli_overrides(config, args)
         api = BkfilApi(config.api_url)

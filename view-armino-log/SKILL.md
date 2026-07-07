@@ -71,25 +71,25 @@ POST /v1/tasks/{task_id}/cancel
 
 ```bash
 # WiFi 调试
-python3 "<SKILL_DIR>/scripts/log_adapter.py" --filter-tag wifi,wpas --duration 30
+python3 "<SKILL_DIR>/scripts/log_adapter.py" --workspace <工作空间根> --filter-tag wifi,wpas --duration 30
 
 # 发 AT 命令
-python3 "<SKILL_DIR>/scripts/log_adapter.py" --send "AT+VER?" --line-ending crlf --expect "OK|ERROR" --timeout 5
+python3 "<SKILL_DIR>/scripts/log_adapter.py" --workspace <工作空间根> --send "AT+VER?" --line-ending crlf --expect "OK|ERROR" --timeout 5
 
 # 保存 crash 日志
-python3 "<SKILL_DIR>/scripts/log_adapter.py" --log-file logs/crash.log --duration 60
+python3 "<SKILL_DIR>/scripts/log_adapter.py" --workspace <工作空间根> --log-file logs/crash.log --duration 60
 ```
 
 ## 使用方式
 
-> 脚本默认从当前工作目录读取 `armino_ai_coding.env`，需在工作空间根运行，或用 `--workspace` 指定。（`<SKILL_DIR>` 为本 skill 目录）
+> 脚本按 `--workspace` > `WORKSPACE_DIR` > 向上查找 `armino_ai_coding.env` > `cwd` 的顺序定位工作空间根。Agent 默认传 `--workspace <工作空间根>`。（`<SKILL_DIR>` 为本 skill 目录）
 
 ```bash
-python3 "<SKILL_DIR>/scripts/log_adapter.py" --action scan
-python3 "<SKILL_DIR>/scripts/log_adapter.py" --port COM8 --duration 10
-python3 "<SKILL_DIR>/scripts/log_adapter.py" --port COM8 --send "reboot" --duration 3
-python3 "<SKILL_DIR>/scripts/log_adapter.py" --port COM8 --send "AT+VER?" --expect "OK|ERROR" --timeout 5
-python3 "<SKILL_DIR>/scripts/log_adapter.py" --port COM8 --interactive
+python3 "<SKILL_DIR>/scripts/log_adapter.py" --workspace <工作空间根> --action scan
+python3 "<SKILL_DIR>/scripts/log_adapter.py" --workspace <工作空间根> --port COM8 --duration 10
+python3 "<SKILL_DIR>/scripts/log_adapter.py" --workspace <工作空间根> --port COM8 --send "reboot" --duration 3
+python3 "<SKILL_DIR>/scripts/log_adapter.py" --workspace <工作空间根> --port COM8 --send "AT+VER?" --expect "OK|ERROR" --timeout 5
+python3 "<SKILL_DIR>/scripts/log_adapter.py" --workspace <工作空间根> --port COM8 --interactive
 ```
 
 ## 参数速查
@@ -97,7 +97,7 @@ python3 "<SKILL_DIR>/scripts/log_adapter.py" --port COM8 --interactive
 | 参数 | 说明 |
 | --- | --- |
 | `--action` | `view` / `scan` |
-| `--workspace` | 工作空间路径，默认当前目录 |
+| `--workspace` | 工作空间根目录（优先级最高；未传时依次查 `WORKSPACE_DIR`、向上查找 env、cwd） |
 | `--port` | 串口，并写回 `LOG_PORT` |
 | `--baudrate` | 波特率，并写回 `LOG_BAUDRATE` |
 | `--filter-tag` | TAG 白名单，逗号分隔（任务级，不写 env） |
@@ -143,7 +143,6 @@ python3 "<SKILL_DIR>/scripts/log_adapter.py" --port COM8 --interactive
 - `TASK_CANCELLED:<reason>` 会额外输出 `TASK_CANCELLED_EXPLAIN:<说明>`，默认中文；可通过 `--message-lang en` 或 `LOG_MESSAGE_LANG=en` 切换英文。
 - 如果同端口独占任务启动，日志任务会由 BKFIL 统一独占串口仲裁入口临时挂起；该入口负责 shared 任务释放串口句柄，并在必要时 force close 目标串口。skill 会输出 `TASK_SUSPENDED` / `TASK_RESUMING` / `TASK_RESUMED` 并继续订阅事件流；skill 不自行关闭串口、不轮询抢占、不重开底层串口。
 - `raw_task download` 属于同端口独占任务；日志 skill 只消费 BKFIL 推送的挂起/恢复事件，不直接调用 `bk_loader`，不尝试绕过 BKFIL 仲裁，也不调用租约、端口快照、串口关闭或 force close 接口。
-- 仅旧版 BKFIL 可能把同端口独占冲突报告为 `task_cancelled` + `interrupted_by_exclusive_task`；遇到该旧 reason 时按兼容提示展示，不把它作为新版协议目标。
 - 如果同端口实际生效波特率被 BKFIL UI 或 AI/tool 切换，BKFIL 会推送 `baudrate_changed`，skill 输出 `SYS | BAUDRATE_CHANGED:<port>:<old>-><new>:by=<changed_by>:<message>`。
 - 如果串口物理断开、reader 结束或底层写入失败，BKFIL 会推送 `disconnected`，skill 输出 `SYS | DISCONNECTED:<port>:<reason_code>:<message>` 并结束；用户或 AI/tool 需重新发起 `serial_log` 任务。
 - 事件订阅优先按 `BKFIL_MODE` 推导出的 API 地址 + `task_id` 拼接 `WS /v1/tasks/{task_id}/events`，返回的 `events_url` 仅作为等价备选。

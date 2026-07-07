@@ -41,7 +41,7 @@ SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 SCHEMA_PATH = os.path.join(SCRIPT_DIR, "schema.json")
 WEB_DIR = os.path.join(SCRIPT_DIR, "web")
 
-# SDK 默认下载目录名，需与 download-armino-sdk/scripts/download_sdk.sh 的
+# SDK 默认下载目录名，需与 download-armino-sdk/scripts/download_sdk.py 的
 # DEFAULT_DIR_NAME 保持一致，使配置面板与下载 skill 使用同一套默认目录。
 DEFAULT_SDK_DIR_NAME = "bk_avdk_smp_sdk"
 DEFAULT_BKFIL_API_URL = "http://127.0.0.1:17631"

@@ -36,6 +36,22 @@ EXIT_EXPECT_TIMEOUT = 3
 EXIT_WRITE_FAIL = 4
 EXIT_INTERRUPT = 130
 
+
+def find_workspace_dir(explicit: str = "") -> Path:
+    if explicit:
+        return Path(explicit).expanduser().resolve()
+    env_ws = os.environ.get("WORKSPACE_DIR", "").strip()
+    if env_ws:
+        return Path(env_ws).expanduser().resolve()
+    probe = Path.cwd().resolve()
+    while True:
+        if (probe / "armino_ai_coding.env").is_file():
+            return probe
+        if probe.parent == probe:
+            break
+        probe = probe.parent
+    return Path.cwd().resolve()
+
 LEVEL_RANK = {"DEBUG": 10, "INFO": 20, "WARN": 30, "WARNING": 30, "ERROR": 40, "FATAL": 50}
 LEVEL_PATTERNS = [
     (re.compile(r"\bLOGE\b|\[E\]|\bERROR\b"), "ERROR"),
@@ -494,7 +510,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser = build_parser()
     args = parser.parse_args(sys.argv[1:] if argv is None else argv)
     try:
-        workspace = Path(args.workspace).resolve() if args.workspace else Path.cwd().resolve()
+        workspace = find_workspace_dir(args.workspace)
         config = Config.load(workspace)
         api = BkfilApi(config.api_url)
         if args.action == "scan":
