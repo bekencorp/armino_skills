@@ -29,6 +29,7 @@
 import argparse
 import json
 import os
+import platform
 import sys
 import tempfile
 import threading
@@ -49,6 +50,17 @@ BKFIL_API_PORT = 17631
 BKFIL_MIN_VERSION = "4.1.3"
 BKFIL_DOWNLOAD_URL = "https://dl.bekencorp.com/tools/bkfil/v4"
 BKFIL_TEST_TIMEOUT = 5
+
+
+def host_platform():
+    system = platform.system().lower()
+    if system == "linux":
+        return "linux"
+    if system == "darwin":
+        return "macos"
+    if system == "windows":
+        return "windows"
+    return system or "unknown"
 
 
 def load_schema():
@@ -332,6 +344,7 @@ class Handler(BaseHTTPRequestHandler):
                 "schema": cfg["schema"],
                 "values": read_env(cfg["env_file"]),
                 "focus": cfg.get("focus", ""),
+                "platform": cfg.get("platform", "unknown"),
             })
         else:
             self.send_error(404)
@@ -410,6 +423,7 @@ def run_panel(env_file, host="127.0.0.1", port=0, focus="", oneshot=False, on_re
         "focus": focus,
         "oneshot": oneshot,
         "result": None,
+        "platform": host_platform(),
     }
 
     _, bound_port = httpd.server_address

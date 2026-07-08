@@ -54,6 +54,15 @@
           "help_en": "Project folder name under <workspace>/<solution>/projects/, e.g. hello_world."
         },
         {
+          "key": "ARMINO_BASH_PATH",
+          "label": "Armino Bash 安装目录",
+          "label_en": "Armino Bash install directory",
+          "type": "path",
+          "visible_on": ["windows"],
+          "help": "Windows 本地编译时使用。填写 Armino Bash 安装根目录后将优先使用本地编译；留空则使用 Docker。",
+          "help_en": "For Windows local builds. Fill in the Armino Bash install root to prefer local builds; leave blank to use Docker."
+        },
+        {
           "key": "SDK_TAG",
           "label": "SDK 版本 TAG",
           "label_en": "SDK version TAG",

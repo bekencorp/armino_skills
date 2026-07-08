@@ -90,7 +90,7 @@ python3 "<SKILL_DIR>/open_config.py" --workspace <工作空间根> --no-browser
 | 分组（focus） | 内容 |
 |---------------|------|
 | `chip` | 目标芯片 `CHIP`（bk7258 / bk7259，决定 SDK 源、TAG 前缀、编译目标与产物路径） |
-| `sdk` | `SDK_DIR`、方案/当前工程名，以及自动写入的 `SDK_TAG` |
+| `sdk` | `SDK_DIR`、方案/当前工程名、`ARMINO_BASH_PATH`（仅 Windows 面板可见），以及自动写入的 `SDK_TAG` |
 | `bkfil` | BKFIL 连接（`BKFIL_MODE`、`BKFIL_PORT`、`BKFIL_REMOTE_HOST`）；烧录与日志共用 |
 | `flash` | 烧录专用参数（`FLASH_BAUDRATE` 等） |
 | `log` | 日志环境级参数（`LOG_PORT` 可选覆盖、`LOG_BAUDRATE`） |

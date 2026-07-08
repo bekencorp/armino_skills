@@ -171,6 +171,7 @@ let SCHEMA = null;
 let VALUES = {};
 let CURRENT_GROUP = null;
 let ENV_FILE = "";
+let PLATFORM = "unknown";
 
 // ---- i18n: 界面固定文案 ----
 const UI = {
@@ -313,6 +314,10 @@ function el(tag, attrs, children) {
 }
 
 function fieldVisible(field) {
+  const platforms = field.visible_on;
+  if (platforms && platforms.length && platforms.indexOf(PLATFORM) === -1) {
+    return false;
+  }
   const cond = field.visible_when;
   if (!cond) return true;
   const cur = getInputValue(cond.key);
@@ -576,6 +581,7 @@ async function init() {
     VALUES = data.values || {};
     if (data.focus) { SCHEMA._focus = data.focus; CURRENT_GROUP = data.focus; }
     ENV_FILE = data.env_file || "";
+    PLATFORM = data.platform || "unknown";
     render();
   } catch (e) {
     document.getElementById("groups").innerHTML =

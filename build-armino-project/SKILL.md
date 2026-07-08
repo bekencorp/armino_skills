@@ -26,10 +26,11 @@ license: Apache-2.0
 ### 平台支持矩阵
 
 - **Linux**：支持 Docker 和本地 `make`。默认 Docker 优先；Docker 不可用时自动降级为本地 `make`。
-- **Windows**：仅支持 Docker 编译。脚本入口使用 Python，不依赖 Armino Bash；暂不支持 Windows 本地 `make`。
+- **Windows**：支持 **Armino Bash** 本地编译和 **Docker** 编译。已配置 `ARMINO_BASH_PATH`（环境变量或 `armino_ai_coding.env`）时使用 Armino Bash；未配置则使用 Docker，并提示安装 Armino Bash 的文档链接。
 - **macOS**：仅支持 Docker 编译。Docker 不可用时直接报错，不降级为本地 `make`。
 - Docker 编译需要本机已安装并启动 Docker，且存在 `bekencorp/armino-idk` 镜像。
 - Linux 本地 make 编译需要系统具备 SDK 所需交叉工具链、`make`、`python3`、`cmake`、`ninja` 等基础依赖，并保证 `SDK_DIR` 指向有效 SDK。
+- Windows 本地编译需要安装 [Armino Bash](https://docs.bekencorp.com/arminodoc/bk_avdk_smp/smp_doc/bk7259/zh_CN/v4.0.1/get-started/index.html)，并在配置面板（Windows 可见）或环境变量中填写 `ARMINO_BASH_PATH`（安装根目录）。**不自动搜索**安装路径；未配置时默认走 Docker。
 - macOS Apple Silicon（`arm64`）和其它非 x86_64 主机下，Python 入口会自动为 Docker 添加 `--platform linux/amd64`。
 - Docker 未安装或未启动时，见下文「Docker 环境安装」。
 
@@ -127,7 +128,7 @@ SCAN_PROJECT:<方案目录名>/<工程名>
 
 ### Step 1.6: Docker 镜像准备（无镜像时）
 
-脚本检测到缺少 `bekencorp/armino-idk` 镜像时：Linux 默认策略会降级为本地 make；Windows/macOS 会报错并提示先准备 Docker 镜像。若用户希望 Docker 编译，须先获得并导入镜像。
+脚本检测到缺少 `bekencorp/armino-idk` 镜像时：Linux 默认策略会降级为本地 make；Windows 若已配置 `ARMINO_BASH_PATH` 则仍可用本地编译，否则须先准备 Docker 镜像；macOS 会报错并提示先准备 Docker 镜像。若用户希望 Docker 编译，须先获得并导入镜像。
 
 **获取方式**：
 
@@ -174,7 +175,7 @@ python3 "<SKILL_DIR>/scripts/build_project.py" --workspace <工作空间根>
 
 | 策略 | 行为 |
 |------|------|
-| **编译方式** | Linux 默认 Docker 优先，Docker 不可用时降级本地 make；Windows/macOS 仅 Docker |
+| **编译方式** | Linux 默认 Docker 优先，Docker 不可用时降级本地 make；Windows 已配置 `ARMINO_BASH_PATH` 时用 Armino Bash，否则用 Docker（并提示 Armino Bash 文档）；macOS 仅 Docker |
 | **编译动作** | 默认直接编译（build） |
 | **是否清除** | 自动检测 defconfig 是否比上次构建产物更新，若更新则自动清除后重编；无历史构建时不额外清除 |
 
@@ -182,7 +183,7 @@ python3 "<SKILL_DIR>/scripts/build_project.py" --workspace <工作空间根>
 
 | 选项 | 说明 |
 |------|------|
-| `--method make` | 强制本地 make（仅 Linux） |
+| `--method make` | 强制本地 make（Linux）或 Armino Bash 本地编译（Windows） |
 | `--method docker` | 强制 Docker 编译 |
 | `--clean` | 强制清除后编译 |
 | `--no-clean` | 强制不清除 |
@@ -192,10 +193,10 @@ python3 "<SKILL_DIR>/scripts/build_project.py" --workspace <工作空间根>
 示例：
 
 ```bash
-# 默认编译（Linux Docker 优先、Windows/macOS Docker only、自动检测 clean）
+# 默认编译（Linux Docker 优先、Windows 按 ARMINO_BASH_PATH / Docker、自动检测 clean）
 python3 "<SKILL_DIR>/scripts/build_project.py" --workspace <工作空间根>
 
-# 强制本地 make（仅 Linux）
+# 强制本地 make（Linux）或 Armino Bash（Windows）
 python3 "<SKILL_DIR>/scripts/build_project.py" --workspace <工作空间根> --method make
 
 # 强制清除后重编
@@ -208,7 +209,7 @@ python3 "<SKILL_DIR>/scripts/build_project.py" --workspace <工作空间根> --a
 python3 "<SKILL_DIR>/scripts/build_project.py" --workspace <工作空间根> --action menuconfig
 ```
 
-**注意**：menuconfig 需要交互式终端。当前 Python 入口不直接执行交互式 menuconfig；Linux 本地 make 会打印 AP/CP menuconfig 命令，Docker menuconfig 暂未接入。
+**注意**：menuconfig 需要交互式终端。当前 Python 入口不直接执行交互式 menuconfig；Linux 本地 make 或 Windows Armino Bash 会打印 AP/CP menuconfig 命令，Docker menuconfig 暂未接入。
 
 ### Step 3: 处理编译结果
 
@@ -226,7 +227,7 @@ python3 "<SKILL_DIR>/scripts/build_project.py" --workspace <工作空间根> --a
 分析编译日志，按以下优先级排查：
 
 1. **SDK 路径错误**：检查 `armino_ai_coding.env` 中 `SDK_DIR` 是否正确
-2. **缺少依赖**：检查错误日志中的 `No such file or directory` 等；Docker 未安装/未启动见「Docker 环境安装」，无镜像见「Docker 镜像准备」；本地 make 缺 `cmake` 时可改 `--method docker`
+2. **缺少依赖**：检查错误日志中的 `No such file or directory` 等；Docker 未安装/未启动见「Docker 环境安装」，无镜像见「Docker 镜像准备」；Windows 本地编译需安装 Armino Bash 并设置 `ARMINO_BASH_PATH`；Linux 本地 make 缺 `cmake` 时可改 `--method docker`
 3. **代码语法错误**：定位报错的源文件和行号，提供修复建议
 4. **链接错误**：检查未定义符号、重复定义等
 5. **空间不足**：内存/Flash 超出分区限制
@@ -252,13 +253,13 @@ python3 "<SKILL_DIR>/scripts/build_project.py" --workspace <工作空间根> --a
 
 ## 编译命令速查
 
-| 场景 | 本地 make（仅 Linux） | Docker |
-|------|----------------------|--------|
-| 编译 | `make <chip> SDK_DIR=<sdk>` | `python3 <SKILL_DIR>/scripts/build_project.py --workspace <工作空间根> --method docker` |
-| 清除 | `rm -rf build/` | `python3 <SKILL_DIR>/scripts/build_project.py --workspace <工作空间根> --action clean` |
-| menuconfig | `make <chip> SDK_DIR=<sdk> <chip>_ap_menuconfig` / `make <chip> SDK_DIR=<sdk> <chip>_cp_menuconfig` | 暂未接入交互式 Docker menuconfig |
+| 场景 | 本地 make / Armino Bash | Docker |
+|------|-------------------------|--------|
+| 编译 | Linux: `make <chip> SDK_DIR=<sdk>`；Windows: 在 Armino Bash 中 `make <chip> SDK_DIR=<sdk>`，或 `python3 ... --method make` | `python3 <SKILL_DIR>/scripts/build_project.py --workspace <工作空间根> --method docker` |
+| 清除 | `rm -rf build/`（Linux / Armino Bash） | `python3 <SKILL_DIR>/scripts/build_project.py --workspace <工作空间根> --action clean` |
+| menuconfig | `make <chip> SDK_DIR=<sdk> <chip>_ap_menuconfig` / `make <chip> SDK_DIR=<sdk> <chip>_cp_menuconfig`（Linux 或 Armino Bash 终端） | 暂未接入交互式 Docker menuconfig |
 
-本地 make 需在工程目录下执行；Skill Python 入口命令默认传 `--workspace <工作空间根>`。
+本地 make / Armino Bash 需在工程目录下执行；Skill Python 入口命令默认传 `--workspace <工作空间根>`。
 
 ## Agent 执行检查清单
 
@@ -267,6 +268,7 @@ python3 "<SKILL_DIR>/scripts/build_project.py" --workspace <工作空间根> --a
 | 检查项 | 命令/条件 |
 |--------|-----------|
 | 配置文件 | `<workspace>/armino_ai_coding.env` 三项齐全 |
+| Armino Bash（Windows 本地编译） | 已配置 `ARMINO_BASH_PATH`（配置面板或环境变量） |
 | Docker 环境 | 见「Docker 环境安装」，`docker info` 成功 |
 | 编译镜像 | `docker images bekencorp/armino-idk` 有 tag ≥ 1.0 |
 | Python 入口 | `<SKILL_DIR>/scripts/build_project.py` 存在，调用时传 `--workspace <工作空间根>` |

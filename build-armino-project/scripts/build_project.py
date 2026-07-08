@@ -19,6 +19,7 @@ import argparse
 import os
 import platform
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -58,7 +59,7 @@ def parse_args() -> argparse.Namespace:
         "--method",
         choices=("auto", "make", "docker"),
         default="auto",
-        help="编译方式 (默认: auto; Linux 为 Docker 优先, Windows/macOS 仅 Docker)",
+        help="编译方式 (默认: auto; Linux 为 Docker 优先, Windows 为 ARMINO_BASH_PATH 优先否则 Docker)",
     )
     parser.add_argument(
         "--action",
@@ -253,11 +254,41 @@ def check_docker_available() -> tuple[str, str]:
     return docker_cmd, tag
 
 
-def resolve_build_method(requested: str, current_platform: str) -> str:
+ARMINO_BASH_DOCS = {
+    "bk7258": "https://docs.bekencorp.com/arminodoc/bk_avdk_smp/smp_doc/bk7258/zh_CN/v3.1.1/get-started/index.html",
+    "bk7259": "https://docs.bekencorp.com/arminodoc/bk_avdk_smp/smp_doc/bk7259/zh_CN/v4.0.1/get-started/index.html",
+}
+
+
+def armino_bash_root(config: dict[str, str], *, required: bool = False) -> Path | None:
+    value = (
+        config.get("ARMINO_BASH_PATH", "").strip()
+        or os.environ.get("ARMINO_BASH_PATH", "").strip()
+    )
+    if not value:
+        if required:
+            raise BuildError(
+                "ERROR: Windows 本地编译需要配置 ARMINO_BASH_PATH\n"
+                "HINT: 请在配置面板或 armino_ai_coding.env 中填写 Armino Bash 安装目录"
+            )
+        return None
+    root = Path(value).expanduser().resolve()
+    if not (root / "export.sh").is_file():
+        raise BuildError(
+            f"ERROR: ARMINO_BASH_PATH 无效: {value}\n"
+            "HINT: 请指向有效的 Armino Bash 安装根目录"
+        )
+    return root
+
+
+def resolve_build_method(requested: str, current_platform: str, config: dict[str, str]) -> str:
     if requested == "make":
-        if current_platform != "linux":
-            raise BuildError("ERROR: 当前仅 Linux 支持 --method make；Windows/macOS 仅支持 Docker 编译")
-        return "make"
+        if current_platform == "linux":
+            return "make"
+        if current_platform == "windows":
+            armino_bash_root(config, required=True)
+            return "armino-bash"
+        raise BuildError("ERROR: macOS 不支持 --method make；请使用 --method docker")
 
     if requested == "docker":
         check_docker_available()
@@ -272,13 +303,36 @@ def resolve_build_method(requested: str, current_platform: str) -> str:
             print(f"[INFO] Docker 不可用，将使用本地 make 编译: {exc}")
             return "make"
 
-    if current_platform in {"windows", "macos"}:
+    if current_platform == "windows":
+        root = armino_bash_root(config)
+        if root is not None:
+            print(f"[INFO] 已配置 ARMINO_BASH_PATH，使用 Armino Bash 本地编译: {root}")
+            return "armino-bash"
+        try:
+            check_docker_available()
+            chip = config.get("CHIP", "bk7259").lower()
+            doc = ARMINO_BASH_DOCS.get(chip, ARMINO_BASH_DOCS["bk7259"])
+            print("[INFO] 当前使用 Docker 编译。Windows 也支持 Armino Bash 本地编译（推荐，无需 Docker）。")
+            print(f"[INFO] 安装与配置说明: {doc}")
+            print("[INFO] 安装后在配置面板或 armino_ai_coding.env 中设置 ARMINO_BASH_PATH 即可优先使用本地编译。")
+            print("[INFO] 未配置 ARMINO_BASH_PATH，使用 Docker 编译")
+            return "docker"
+        except BuildError as exc:
+            chip = config.get("CHIP", "bk7259").lower()
+            doc = ARMINO_BASH_DOCS.get(chip, ARMINO_BASH_DOCS["bk7259"])
+            raise BuildError(
+                "ERROR: Windows 编译需要配置 ARMINO_BASH_PATH 或准备 Docker 环境\n"
+                f"{exc}\n"
+                f"HINT: 推荐安装 Armino Bash 并在配置面板填写 ARMINO_BASH_PATH，说明见 {doc}"
+            ) from exc
+
+    if current_platform == "macos":
         try:
             check_docker_available()
             print("[INFO] Docker 环境就绪，使用 Docker 编译")
             return "docker"
         except BuildError as exc:
-            raise BuildError(f"ERROR: {current_platform} 仅支持 Docker 编译，但 Docker 环境未就绪\n{exc}") from exc
+            raise BuildError(f"ERROR: macOS 仅支持 Docker 编译，但 Docker 环境未就绪\n{exc}") from exc
 
     raise BuildError(f"ERROR: 不支持的主机平台: {current_platform}")
 
@@ -402,6 +456,38 @@ def run_make_build(project_dir: Path, sdk_dir: Path, chip: str, extra_args: list
     return run_command(command, cwd=project_dir, env=env)
 
 
+def run_armino_bash_build(
+    project_dir: Path,
+    sdk_dir: Path,
+    chip: str,
+    armino_bash_root: Path,
+    extra_args: list[str] | None = None,
+) -> int:
+    bash_candidates = sorted((armino_bash_root / "Tools" / "Git").glob("*/bin/bash.exe"))
+    if not bash_candidates:
+        raise BuildError(f"ERROR: Armino Bash 安装不完整，未找到 bash.exe: {armino_bash_root}")
+    bash_exe = bash_candidates[-1]
+    ab_path = armino_bash_root.as_posix()
+    project_path = project_dir.as_posix()
+    sdk_path = sdk_dir.as_posix()
+    make_args = " ".join(
+        shlex.quote(arg) for arg in [chip, f"SDK_DIR={sdk_path}", *(extra_args or [])]
+    )
+    script = (
+        f"export ARMINO_BASH_PATH={shlex.quote(ab_path)} && "
+        f"source {shlex.quote(f'{ab_path}/export.sh')} && "
+        f"cd {shlex.quote(project_path)} && "
+        f"exec make {make_args}"
+    )
+    print("[BUILD] Armino Bash 本地编译")
+    print(f"  Armino Bash: {armino_bash_root}")
+    print(f"  工程目录: {project_dir}")
+    print(f"  SDK 路径: {sdk_dir}")
+    print(f"  目标芯片: {chip}")
+    print()
+    return run_command([str(bash_exe), "-lc", script])
+
+
 def report_success(project_dir: Path, chip: str, project_name: str) -> None:
     bin_path = project_dir / "build" / chip / project_name / "package" / "all-app.bin"
     print()
@@ -440,10 +526,11 @@ def print_menuconfig_hint(build_method: str, project_dir: Path, sdk_dir: Path, c
     print("[MENUCONFIG] 当前 Python 入口不直接执行交互式 menuconfig。")
     if build_method == "docker":
         print("Docker menuconfig 需要可靠的交互式 TTY，目前暂未接入。")
-        print("请先使用 Linux 本地 make 方式执行 menuconfig，或后续单独扩展 Docker 交互入口。")
+        print("请先使用 Linux 本地 make 或 Windows Armino Bash 方式执行 menuconfig，或后续单独扩展 Docker 交互入口。")
         return
 
-    print("请在交互式终端中手动执行以下命令:")
+    terminal_hint = "Armino Bash 终端" if build_method == "armino-bash" else "交互式终端"
+    print(f"请在{terminal_hint}中手动执行以下命令:")
     print(f"  cd {project_dir}")
     print(f"  make {chip} SDK_DIR=\"{sdk_dir}\" {chip}_ap_menuconfig")
     print(f"  make {chip} SDK_DIR=\"{sdk_dir}\" {chip}_cp_menuconfig")
@@ -466,7 +553,7 @@ def main() -> int:
     sdk_dir, solution_root, project_dir = validate_paths(root, config)
 
     current_platform = host_platform()
-    build_method = resolve_build_method(args.method, current_platform)
+    build_method = resolve_build_method(args.method, current_platform, config)
 
     print("=========================================")
     print(f"  ARMINO 工程编译 ({chip})")
@@ -495,6 +582,10 @@ def main() -> int:
     if build_method == "docker":
         prepare_docker_build_dir(project_dir, chip, project_name)
         exit_code = run_docker_build(sdk_dir, solution_root, project_name, chip, current_platform, extra_args)
+    elif build_method == "armino-bash":
+        exit_code = run_armino_bash_build(
+            project_dir, sdk_dir, chip, armino_bash_root(config, required=True), extra_args
+        )
     else:
         exit_code = run_make_build(project_dir, sdk_dir, chip, extra_args)
 
