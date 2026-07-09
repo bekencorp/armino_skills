@@ -21,6 +21,24 @@ Follows the [Agent Skills spec](https://docs.claude.com/en/docs/agent-sdk/skills
 
 ---
 
+## Quick Start
+
+Follow these steps in order:
+
+| Step | Action | Notes |
+|------|--------|-------|
+| 1. Install build environment | Follow the chip docs | Skip if already installed. BK7258: [Get Started · v3.1.1](https://docs.bekencorp.com/arminodoc/bk_avdk_smp/smp_doc/bk7258/zh_CN/v3.1.1/get-started/index.html); BK7259: [Get Started · v4.0.1](https://docs.bekencorp.com/arminodoc/bk_avdk_smp/smp_doc/bk7259/zh_CN/v4.0.1/get-started/index.html) |
+| 2. Download & start BKFIL | Install [BKFIL ≥ v4.1.3](https://dl.bekencorp.com/tools/bkfil/v4) and keep it running | **BKFIL must run on the machine with the board USB.** Local: install on this machine. **Cursor Remote SSH** (code on Linux, board on Windows): install BKFIL on the **Windows PC** and keep it open; on the Linux side, set `BKFIL_MODE=remote` in step 6 below |
+| 3. Install skills | See [Installation](#installation) | Clone into the agent's skills directory, or let the AI install |
+| 4. Download SDK | Tell the AI "download bk7259 sdk" | The AI downloads the SDK automatically |
+| 5. Create project | Tell the AI "create project" | Scaffolds from SDK `projects/app` |
+| 6. Open config panel | Tell the AI "open config panel" | Set chip, board serial port, BKFIL mode / remote host, etc. |
+| 7. Build / flash / log | "build project", "flash firmware", "view serial log" | Can be chained, e.g. "build, flash, then view log" |
+
+Config and paths are reused across skills — no need to reconfigure.
+
+---
+
 ## Typical Workflow
 
 ```mermaid

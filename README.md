@@ -21,6 +21,24 @@
 
 ---
 
+## 快速使用
+
+按下面顺序走一遍即可：
+
+| 步骤 | 操作 | 说明 |
+|------|------|------|
+| 1. 安装编译环境 | 按芯片文档安装 | 已有环境可跳过。BK7258：[Get Started · v3.1.1](https://docs.bekencorp.com/arminodoc/bk_avdk_smp/smp_doc/bk7258/zh_CN/v3.1.1/get-started/index.html)；BK7259：[Get Started · v4.0.1](https://docs.bekencorp.com/arminodoc/bk_avdk_smp/smp_doc/bk7259/zh_CN/v4.0.1/get-started/index.html) |
+| 2. 下载并启动 BKFIL | 安装 [BKFIL ≥ v4.1.3](https://dl.bekencorp.com/tools/bkfil/v4)，保持打开 | **BKFIL 必须跑在接开发板 USB 的那台机器上。** 本机开发：装在本机；**Cursor Remote SSH**（代码在 Linux、板子在 Windows）：BKFIL 装在 **Windows 本机**并保持运行，Linux 侧下面第6步设 `BKFIL_MODE=remote` |
+| 3. 安装 skills | 见下方「安装」 | clone 到 Agent 的 skills 目录，或让 AI 安装 |
+| 4. 下载 SDK | 对 AI 说「下载 bk7259 sdk」 | AI会自动下载sdk |
+| 5. 创建工程 | 对 AI 说「新建工程」 | 基于 SDK 的 `projects/app` 生成方案工程 |
+| 6. 打开配置面板 | 对 AI 说「打开配置面板」 | 配置芯片、板子串口、BKFIL 模式 / 远程主机等 |
+| 7. 编译 / 烧录 / 看 log | 「编译工程」「烧录固件」「看 log」 | 也可链式下达，例如：「编译并烧录，然后看 log」 |
+
+配置与路径会在各步骤间自动复用，无需重复配置。
+
+---
+
 ## 典型工作流
 
 ```mermaid
