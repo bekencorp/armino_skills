@@ -1,10 +1,10 @@
 # BKFIL 公共能力 API 协议
 
-> 新方案说明：本目录是 BKFIL 与 AI/tool 对接的当前方案。旧的 gateway / lease / executor 方案已作废，仅作为历史背景提及。
+> 新方案说明：本目录是 BKFIL 与 AI/tool 对接的当前方案。旧的 `docs/dev-notes/ai-capability/archive/old-gateway/` gateway / lease / executor 方案已作废，仅保留用于历史追溯。
 >
 > 后续 AI/tool 能力接入、烧录任务、串口日志任务和任务事件协议，应以本文档和 `api.md` 为准。
 >
-> 本文件是 `view-armino-log` skill 内置参考副本，和同目录 `api.md` 配套使用。
+> 本文件是 `armino_skills` 仓库内 BKFIL 公共能力 API 的共享协议说明，供 `flash-armino-firmware`、`view-armino-log` 等 skill 共用；和同目录 `api.md` 配套使用。
 
 本文档目录用于约束 BKFIL 与 AI/tool 的行为边界。BKFIL 是唯一资源仲裁者和执行托管者；AI/tool 只向 BKFIL 提交意图，不直接访问串口、不自行启动 `bk_loader` 进程、不调用 BKFIL 内部 Dart/Python 实现。`raw_task.args` 是提交给 BKFIL 托管 `bk_loader` entrypoint 的参数数组，不是外部进程命令行。
 
@@ -12,7 +12,8 @@
 
 - 先读本文，确认总体边界和各方职责。
 - 再读 `api.md`，按公共能力 API 实现 AI/tool 客户端或 BKFIL 服务端。
-- 本日志 skill 只使用 `serial_log`、日志写入、任务状态、任务事件和取消接口；不需要组装 `raw_task.args`。
+- `view-armino-log` 主要使用 `serial_log`、日志写入、任务状态、任务事件和取消接口。
+- `flash-armino-firmware` 如需组装 `raw_task.args`，再读 `flash-armino-firmware/references/raw-task-commands.md`。
 - 如果代码行为与本文档冲突，以本文档为协议目标，代码应按本文档调整。
 
 ## 核心原则
@@ -65,7 +66,7 @@
 
 BKFIL 必须做到：
 
-- 启动公共能力 API，默认监听 `0.0.0.0:17631`；本机可通过 `127.0.0.1:17631` 访问，局域网机器通过 BKFIL 所在电脑的局域网 IP 访问。
+- 启动公共能力 API，监听地址 `0.0.0.0`，端口在 `17631`–`17640` 段内取第一个可用端口（契约 A）；本机可通过 `127.0.0.1:<实际端口>` 访问，局域网机器通过 BKFIL 所在电脑的局域网 IP 访问。`GET /v1/capabilities` 的 `service=bkfil_ai_capability` 作为身份标识（契约 B）。
 - 当前版本不提供 token 或账号认证，默认信任所在局域网；只能在可信网络环境使用。
 - 研发模式开放 AI 能力；工厂模式禁用 AI 能力。
 - 接收外部请求后自行判断模式、参数、端口冲突、任务冲突和执行条件。
@@ -84,7 +85,7 @@ BKFIL 必须做到：
 AI/tool 必须做到：
 
 - 只调用 BKFIL 暴露的公共能力 API。
-- 配置 `BKFIL_API_URL` 为当前运行环境可访问的 BKFIL API 地址；本机用 `http://127.0.0.1:17631`，局域网远程用 `http://<BKFIL电脑局域网IP>:17631`，不得把 `0.0.0.0` 配为客户端访问地址。
+- 配置 `BKFIL_API_URL` 的主机为当前运行环境可访问的 BKFIL 地址（本机 `127.0.0.1`，局域网远程用 `<BKFIL电脑局域网IP>`），端口按契约 A 在 `17631`–`17640` 段内升序探测、取第一个 `service==bkfil_ai_capability` 且 `state==available` 的端口（若段内身份匹配但都 `unavailable`，回退到升序第一个身份匹配端口以便上报原因）；不得把 `0.0.0.0` 配为客户端访问地址。
 - 只连接已经运行中的 BKFIL 公共能力 API；如果 API 不可达，必须向上层报告 BKFIL 未运行或不可用，不得自行启动 BKFIL。
 - 通过 `GET /v1/capabilities` 判断能力是否可用。
 - 远程输入文件不在 BKFIL 本机时，先通过 `POST /v1/files/upload?purpose=raw_input&name=<file>` 上传原始二进制内容，再在 `raw_task.args` 中使用返回的 BKFIL 本机路径。
@@ -98,10 +99,11 @@ AI/tool 必须做到：
 ## AI 如何烧录
 
 ```text
-配置 BKFIL_API_URL
-  -> 本机: http://127.0.0.1:17631
-  -> 远程: http://<BKFIL电脑局域网IP>:17631
-  -> 不要配置 http://0.0.0.0:17631
+按契约 A 发现端口（升序探测 17631-17640）
+  -> 主机本机: 127.0.0.1
+  -> 主机远程: <BKFIL电脑局域网IP>
+  -> 逐端口 GET http://<主机>:<p>/v1/capabilities，取升序第一个 service==bkfil_ai_capability 且 state==available 的端口（都 unavailable 时回退第一个身份匹配端口报告原因）
+  -> 组装 BKFIL_API_URL=http://<主机>:<发现端口>（不要用 0.0.0.0）
 GET $BKFIL_API_URL/v1/capabilities
   -> 确认 raw_task 能力 available
 可选 POST /v1/files/upload
@@ -250,10 +252,11 @@ BKFIL 内部流程：
 
 ## 当前组成
 
-本 skill 内置以下协议参考文件，使用时不需要访问其它工程目录：
+本目录为 `armino_skills` 仓库内共享协议参考，使用时不需要访问仓库外的其它工程目录：
 
-- 协议入口：`README.md`。
-- API 规范：`api.md`。
+- 协议入口：`README.md`
+- API 规范：`api.md`
+- raw_task / bk_loader 指令手册：`flash-armino-firmware/references/raw-task-commands.md`（仅烧录 skill 需要）
 
 ## 当前妥协与后续补回
 

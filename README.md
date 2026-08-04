@@ -60,8 +60,8 @@ flowchart LR
 
 | 模式 | 适用场景 | 连接方式 |
 |------|----------|----------|
-| **local** | 板子接在本机，BKFIL 也在本机运行 | `http://127.0.0.1:17631` |
-| **remote** | 代码在 Linux / SSH 远程机，板子接在另一台 PC | `http://<BKFIL_REMOTE_HOST>:17631` |
+| **local** | 板子接在本机，BKFIL 也在本机运行 | `http://127.0.0.1:<端口>`（在 17631-17640 段内发现） |
+| **remote** | 代码在 Linux / SSH 远程机，板子接在另一台 PC | `http://<BKFIL_REMOTE_HOST>:<端口>`（在 17631-17640 段内发现） |
 
 **remote 模式的优势：** 固件经 API 上传至远程 BKFIL，无需 SMB / 网络盘共享；AI 可在 Linux 服务器上编译，同时烧录、看日志指向接板的 Windows 机器。
 
@@ -148,6 +148,7 @@ clone 完成后目录结构应为 `<skills_dir>/armino_skills/<skill-name>/SKILL
 
 - 新增 Skill：`<skill-name>/SKILL.md` + `<skill-name>/scripts/`
 - `SKILL.md` 需含 YAML front-matter（`name` / `description` / `license`）
+- BKFIL 公共 API 协议：`shared/references/`（`flash-armino-firmware` 与 `view-armino-log` 共用，只维护一处）
 - 新增芯片：更新 README 支持矩阵，并适配整体工作流Skills
 
 ---

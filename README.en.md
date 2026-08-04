@@ -60,8 +60,8 @@ Flash and serial log go through the **BKFIL** (≥ v4.1.3) public API, with two 
 
 | Mode | Scenario | Connection |
 |------|----------|------------|
-| **local** | Board and BKFIL on the same machine | `http://127.0.0.1:17631` |
-| **remote** | Code on Linux / SSH host, board on another PC | `http://<BKFIL_REMOTE_HOST>:17631` |
+| **local** | Board and BKFIL on the same machine | `http://127.0.0.1:<port>` (discovered in 17631-17640) |
+| **remote** | Code on Linux / SSH host, board on another PC | `http://<BKFIL_REMOTE_HOST>:<port>` (discovered in 17631-17640) |
 
 **Why remote matters:** firmware is uploaded to the remote BKFIL over HTTP — no SMB or network share needed. You can build on a Linux server while flash and log target the Windows PC where the board is connected.
 
@@ -149,6 +149,7 @@ The agent will clone into the correct skills directory, check dependencies, and 
 
 - New skill layout: `<skill-name>/SKILL.md` + `<skill-name>/scripts/`
 - `SKILL.md` must include YAML front-matter (`name` / `description` / `license`)
+- BKFIL public API protocol: `shared/references/` (shared by `flash-armino-firmware` and `view-armino-log`; maintain in one place)
 - New chip support: update the support matrix in README and add TAG prefix in `download-armino-sdk`
 
 ---

@@ -107,8 +107,8 @@
           "type": "text",
           "required": true,
           "visible_when": { "key": "BKFIL_MODE", "in": ["remote"] },
-          "help": "运行 BKFIL 且板子所接的那台电脑的 IP 或主机名。请确认 BKFIL 已启动，且防火墙放行端口 17631。",
-          "help_en": "IP or hostname of the PC running BKFIL with the board attached. Ensure BKFIL is running and port 17631 is allowed through the firewall."
+          "help": "运行 BKFIL 且板子所接的那台电脑的 IP 或主机名。请确认 BKFIL 已启动，且防火墙放行端口段 17631-17640（BKFIL 在该段内取第一个可用端口）。",
+          "help_en": "IP or hostname of the PC running BKFIL with the board attached. Ensure BKFIL is running and ports 17631-17640 are allowed through the firewall (BKFIL uses the first free port in that range)."
         }
       ]
     },

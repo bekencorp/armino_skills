@@ -6,23 +6,32 @@
 >
 > 实现、测试和 Skill 接入时，以本文定义的高层任务 API 为准。
 >
-> 本文件是 `view-armino-log` skill 内置参考副本，和同目录 `README.md` 配套使用。
+> 本文件是 `armino_skills` 仓库内 BKFIL 公共能力 API 的共享协议参考，供 `flash-armino-firmware`、`view-armino-log` 等 skill 共用；和同目录 `README.md` 配套使用。
 
 本文档是 BKFIL 公共能力 API 的协议约束。BKFIL 是唯一资源仲裁者和执行托管者；AI/tool 只能调用本文档定义的高层能力 API，不得直接访问串口、自行启动 `bk_loader` 进程、拼接完整外部命令或依赖 BKFIL 内部实现细节。`raw_task.args` 是提交给 BKFIL 托管 `bk_loader` entrypoint 的参数数组。
 
-默认监听地址：`http://0.0.0.0:17631`
+默认监听端口段：`17631`–`17640`（起始端口 17631，连续 10 个）。BKFIL 启动时从 17631 升序尝试绑定，取第一个可用端口；监听地址为 `0.0.0.0`。
 
-本机可通过 `http://127.0.0.1:17631` 访问；局域网机器通过 BKFIL 所在电脑的局域网 IP 访问，例如 `http://192.168.1.20:17631`。当前版本不提供 token 或账号认证，默认信任所在局域网，请仅在可信网络环境使用。
+本机可通过 `http://127.0.0.1:<实际端口>` 访问；局域网机器通过 BKFIL 所在电脑的局域网 IP 访问，例如 `http://192.168.1.20:<实际端口>`。当前版本不提供 token 或账号认证，默认信任所在局域网，请仅在可信网络环境使用。
+
+## 端口发现（契约 A）与身份校验（契约 B）
+
+BKFIL AI 能力服务的端口不是固定单值，而是一条公开规律。寻址与身份是两件互不耦合的事：
+
+- 契约 A（寻址规律）：BKFIL 监听在 `17631`–`17640` 中第一个可绑定的端口。外部 AI/tool 按 `17631` → `17640` 升序探测整个端口段。
+- 契约 B（身份校验）：对候选端口 `GET /v1/capabilities`，若返回 `data.service == "bkfil_ai_capability"` 即确认该端口上的服务是 BKFIL（身份成立），再看 `data.state` 判断是否可用（`available` / `unavailable`）。
+- 端口选取规则：升序探测端口段，取第一个 `service==bkfil_ai_capability` 且 `state==available` 的端口作为 BKFIL 地址。如果段内有身份匹配端口但全部 `state==unavailable`（例如工厂模式下服务仍监听、`service` 不变而 `state=unavailable`），回退到升序第一个身份匹配端口，以便向上层报告 `factory_mode` 等不可用原因；如果整个端口段都探不到身份匹配端口，则判定 BKFIL 不可达。
+- 单实例约定：同一台机器正常只应运行一个 BKFIL。
 
 ## BKFIL_API_URL 配置
 
-外部 AI/tool 必须配置 BKFIL API 的可访问 URL，建议统一使用环境变量：
+外部 AI/tool 必须配置 BKFIL API 的可访问主机地址；端口按契约 A 在 `17631`–`17640` 段内发现。建议统一使用环境变量：
 
 ```text
-BKFIL_API_URL=http://<BKFIL所在电脑可被当前机器访问的IP>:17631
+BKFIL_API_URL=http://<BKFIL所在电脑可被当前机器访问的IP>:<按契约A发现到的端口>
 ```
 
-配置规则：
+配置规则（下表端口列均为示例，实际端口以契约 A 发现结果为准）：
 
 | 场景 | BKFIL 运行位置 | AI/tool 运行位置 | `BKFIL_API_URL` 示例 |
 |---|---|---|---|
@@ -33,17 +42,23 @@ BKFIL_API_URL=http://<BKFIL所在电脑可被当前机器访问的IP>:17631
 重要约束：
 
 - `0.0.0.0` 只表示 BKFIL 服务端监听所有网卡，**不能作为外部 AI/tool 的访问地址**。
-- 外部 AI/tool 必须把 `BKFIL_API_URL` 配成自己能访问到的具体地址，例如 `127.0.0.1` 或 `192.168.x.x`。
+- 外部 AI/tool 必须把 `BKFIL_API_URL` 的主机配成自己能访问到的具体地址，例如 `127.0.0.1` 或 `192.168.x.x`；端口按契约 A 发现。
 - `BKFIL_API_URL` 不要以 `/v1` 结尾；客户端自行拼接 `/v1/capabilities`、`/v1/files/upload`、`/v1/tasks/start` 等路径。
-- 当前版本不提供自动发现 BKFIL 地址；如果电脑 A 的局域网 IP 变化，外部 AI/tool 必须更新 `BKFIL_API_URL`。
+- 主机地址不提供自动发现：如果电脑 A 的局域网 IP 变化，外部 AI/tool 必须更新 `BKFIL_API_URL` 的主机部分；端口部分由契约 A 在端口段内发现。
+- 局域网 / 远程场景，防火墙需放行整个 `17631`–`17640` 端口段，否则端口浮动后可能不可达或发现变慢。
 
-外部工具启动前建议先验证：
+外部工具启动前先按端口段发现并验证，优先取升序第一个 `service==bkfil_ai_capability` 且 `state==available` 的端口：
 
 ```shell
-curl "$BKFIL_API_URL/v1/capabilities"
+for p in $(seq 17631 17640); do
+  body=$(curl -sf "http://<host>:$p/v1/capabilities") || continue
+  echo "$body" | grep -q '"service":"bkfil_ai_capability"' || continue
+  echo "$body" | grep -q '"state":"available"' || continue
+  echo "BKFIL available at $p" && break
+done
 ```
 
-如果该请求不通，外部 AI/tool 必须报告 BKFIL API 不可达，不得尝试启动、重启或绕过 BKFIL。
+如果段内只探到 `service` 命中但 `state=unavailable`（例如工厂模式），应回退到升序第一个身份匹配端口，用于向上层报告 `factory_mode` 等不可用原因。如果整个端口段都探测不到身份匹配的 BKFIL，外部 AI/tool 必须报告 BKFIL API 不可达，不得尝试启动、重启或绕过 BKFIL。
 
 ## 协议范围
 
@@ -237,12 +252,13 @@ BKFIL 对 AI/tool 暴露统一任务模型。当前已实现的 `raw_task` 和 `
 - 状态迁移事件必须包含 `from_state`、`to_state`、`reason`；由另一个任务触发时必须包含 `caused_by_task_id`。
 - BKFIL 内部事件发射器必须校验状态迁移事件字段，新增 runner 不得绕过统一事件构造入口直接手写 WebSocket 事件。
 - runner 只能提供业务字段，不得覆盖 `event_id`、`type`、`event_type`、`task_id`、`task_type`、`terminal`、`timestamp` 等核心字段。
+- 部分事件在核心字段之外会附带便利字段，客户端应容忍并可选消费：`task_started` 会附带 `task`（当前任务快照，等价于 `GET /v1/tasks/{task_id}` 的 `task` 对象）；`task_suspended` 会附带 `message`（面向人类的挂起说明文本）。这些附带字段不改变事件语义，客户端不得依赖其作为状态判断的唯一依据。
 - 非状态迁移事件也必须有最小语义：`task_log` 至少包含 `message` 或 `text`，`task_progress` 至少包含 `progress` 或 `summary`，`baudrate_changed` 必须包含端口、旧/新波特率和解释文本，`disconnected` 必须包含端口、`reason` 和解释文本。
 - `task_completed` 的 `reason` 表示完成来源，例如 `task_completed`、`process_exit_zero`。
 - `task_failed` 的 `reason` 表示失败来源，例如 `task_failed`、`process_exit_non_zero`、`serial_port_disconnected`。
 - `task_suspended` 表示任务临时挂起，后续由 BKFIL 尝试恢复；它不是终态。
 - AI/tool 收到 `task_suspended` / `task_resuming` / `task_resumed` 时只能更新展示或状态提示，不得自行关闭串口、抢占端口、重新打开底层串口或改走外部工具。
-- `task_cancelled` 表示任务被取消并进入终态，BKFIL 不会自动恢复。
+- `task_cancelled` 表示任务被取消并进入终态，BKFIL 不会自动恢复。取消来源体现在 `reason`，除用户主动取消（`user_cancelled`）外，还包括：BKFIL 从研发模式切换到工厂模式时交接串口并终止所有进行中的公共能力任务（`bkfil_mode_switched_to_factory`），以及 `serial_log` 任务在无事件订阅者的空闲保护下被自动取消（`websocket_idle_timeout`）。
 - `task_failed` 表示任务失败并进入终态，BKFIL 不会自动恢复。
 - `completed`、`failed`、`cancelled` 是终态；`pending`、`running`、`suspended`、`resuming` 是非终态。
 
@@ -552,7 +568,9 @@ BKFIL 对 AI/tool 暴露统一任务模型。当前已实现的 `raw_task` 和 `
 - `state=available` 表示 AI/tool 可以发起能力请求。
 - `state=unavailable` 表示 AI/tool 不得发起能力请求。
 - `file_upload` 用于将远程输入文件上传为 BKFIL 管理文件；上传成功后客户端可在 `raw_task.args` 中引用返回的 `path`，同时应优先记录 `file_id` 以便后续追溯。
-- `file_download` 用于下载 BKFIL 登记过的 upload/artifact 文件，也支持直接传入 BKFIL 本机可访问的文件路径下载。
+- `file_upload.supported_purposes` 只声明可上传的 purpose（当前仅 `raw_input`）；`raw_task` 产生的输出 artifact 由 BKFIL 登记为 `raw_output`，仅用于下载，不是可上传的 purpose。
+- `file_download` 用于下载 BKFIL 登记过的 upload（`raw_input`）/artifact（`raw_output`）文件，也支持直接传入 BKFIL 本机可访问的文件路径下载。
+- `service` 字段固定为 `bkfil_ai_capability`，作为契约 B 的身份标识：外部在端口段内探测时，用它确认某端口上的服务确实是 BKFIL（区别于碰巧占用该端口的其它服务）。
 - BKFIL 不通过该接口暴露串口占用状态。
 
 ## POST /v1/files/upload
@@ -606,10 +624,13 @@ curl -X POST "http://192.168.1.20:17631/v1/files/upload?purpose=raw_input&name=a
     "purpose": "raw_input",
     "size": 1234567,
     "path": "D:\\BKFIL\\uploads\\fw_20260703_195200\\all-app.bin",
+    "created_at": "2026-07-03T19:52:00.000",
     "download_url": "/v1/files/file_1780000000000000_1/download"
   }
 }
 ```
+
+响应字段 `created_at` 为 BKFIL 登记该文件的 ISO-8601 时间，供追溯使用；`download_url` 为 `/v1/files/{file_id}/download` 的相对路径。
 
 要求：
 
@@ -771,7 +792,7 @@ raw_task 下载请求示例：
 - `raw_task.port` 只用于 BKFIL 内部 shared/exclusive 串口仲裁；AI/tool 必须自行保证它与 `args` 中实际传给 `bk_loader` 的端口一致。
 - 输入文件建议先通过 `POST /v1/files/upload?purpose=raw_input` 上传，使用返回的 BKFIL 本机 `path` 组装 `args`。
 - `read` 等输出型命令如果需要对外下载结果，客户端可以直接调用 `GET /v1/files/download?path=...` 下载 BKFIL 本机路径；如果 `bk_loader` 输出可被 formatter 识别的 artifact 路径，也可以通过 `task_completed.result.artifacts[].file_id` 调用 `GET /v1/files/{file_id}/download`。
-- 本日志 skill 不组装 `raw_task.args`；涉及 `raw_task` 的参数细节不属于本 skill 的参考范围。
+- `raw_task.args` 的 `bk_loader` 子命令参数组装方式见 `flash-armino-firmware/references/raw-task-commands.md`。
 
 `serial_log` 参数：
 
@@ -794,7 +815,7 @@ raw_task 下载请求示例：
 
 说明：
 
-- `events_url` 必须按本次请求的 `Host` 生成，端口必须是 API 服务端口，例如默认 `17631`。
+- `events_url` 必须按本次请求的 `Host` 生成，端口为本次请求到达的实际 API 服务端口（即契约 A 发现到的端口），不写死为某个固定值。
 - `events_url` 不得使用串口名、串口号或任务关联端口作为 URL 端口。
 - AI/tool 可以直接连接 `events_url`，也可以按 `task_id` 拼接同等路径；两者必须等价。
 
@@ -813,7 +834,8 @@ BKFIL 行为要求：
 - `type=raw_task` 时，BKFIL 必须复用 `Bridge` 作为 Dart 到 BKFIL-resolved `bk_loader` entrypoint 的唯一子进程出口，并复用现有 formatter 的标准日志解析能力。
 - `type=raw_task` 时，如果内部进程正常退出且退出码为 `0`，即使未解析到内部结束标记，也必须推送 `task_completed` 作为兜底最终状态。
 - `type=raw_task` 时，如果内部进程退出码非 `0`，且任务尚未进入最终态，必须推送 `task_failed`，错误码为 `RAW_TASK_FAILED`。
-- `type=raw_task` 时，如果 formatter 从 `bk_loader` 标准日志中识别到输出文件路径，且该路径实际存在，BKFIL 必须登记为 artifact，并在 `task_completed.result.artifacts` 中返回 `file_id`、`name`、`purpose`、`size` 和 `download_url`。
+- `type=raw_task` 时，获取独占串口过程中若发生未预期异常（非端口冲突），必须推送 `task_failed`，错误码为 `INTERNAL_ERROR`、`reason=acquire_error`；只有真正的端口/任务冲突才返回 `PORT_BUSY`，避免客户端把内部异常当作 busy 反复轮询。
+- `type=raw_task` 时，如果 formatter 从 `bk_loader` 标准日志中识别到输出文件路径，且该路径实际存在，BKFIL 必须登记为 artifact，并在 `task_completed.result.artifacts` 中返回 `file_id`、`name`、`purpose`、`size` 和 `download_url`。artifact 的 `purpose` 固定为 `raw_output`，区别于上传输入文件的 `raw_input`。
 - `type=serial_log` 时，BKFIL 必须复用现有串口日志服务和解析/格式化逻辑。
 - `type=serial_log` 时，BKFIL 必须将同一端口上的 RX/TX 统一推送为 `task_log` 事件，并用 `source` 标明写入来源。
 - `type=serial_log` 时，如果同一端口已有共享日志且请求波特率不同，BKFIL 应优先动态切换已打开串口的实际生效波特率；切换成功后推送 `baudrate_changed`，切换失败时保持旧波特率并拒绝新请求。
@@ -900,8 +922,15 @@ AI/tool 行为要求：
 - `task_id` 必须存在。
 - 事件流只传递该任务的事件。
 - 如果任务已完成，BKFIL 可以发送最终状态后关闭连接。
-- WebSocket 断开不等于取消任务。
+- WebSocket 断开一般不等于取消任务；但 `serial_log` 任务有下述空闲保护例外。
 - AI/tool 如需取消任务，必须调用 `POST /v1/tasks/{task_id}/cancel`。
+
+`serial_log` 事件订阅空闲保护：
+
+- `serial_log` 任务把「是否仍有事件 WebSocket 订阅者」作为存活判据。任务启动后若一直没有订阅者，或所有订阅者断开后持续无人重新连接，BKFIL 会在约 5 秒无订阅者的宽限期后自动取消该任务，推送 `task_cancelled`，`reason=websocket_idle_timeout`。
+- 因此 `serial_log` 客户端必须在创建任务后尽快连接 `WS /v1/tasks/{task_id}/events` 并保持连接；仅靠 `POST /v1/log/{task_id}/write` 而不保持事件订阅，会被判为空闲并取消。
+- 该空闲保护只作用于 `serial_log`；`raw_task` 不因事件 WebSocket 断开而被取消。
+- 收到 `websocket_idle_timeout` 取消后，如需继续观察或写入，客户端应重新发起 `serial_log` 任务并保持事件订阅。
 
 ## POST /v1/tasks/{task_id}/cancel
 
@@ -948,14 +977,16 @@ AI/tool 行为要求：
 | `PORT_BUSY` | `409` | 端口或任务冲突 | 停止当前请求，等待用户重新触发 |
 | `TASK_NOT_FOUND` | `404` | 任务不存在 | 停止查询或重新发起任务 |
 | `TASK_NOT_RUNNING` | `409` | 任务已不处于运行态 | 停止写入或取消，重新查询任务状态 |
-| `TASK_CANCELLED` | `200`/事件 | 任务已取消 | 展示取消结果 |
 | `RAW_TASK_FAILED` | 事件/`500` | raw_task 失败 | 展示 BKFIL 返回原因 |
 | `SERIAL_LOG_FAILED` | 事件/`500` | 日志任务失败 | 展示 BKFIL 返回原因 |
 | `SERIAL_LOG_RESUME_FAILED` | 事件/`500` | 独占任务释放后，共享日志任务恢复失败 | 重新发起 `serial_log` |
 | `SERIAL_PORT_DISCONNECTED` | 事件/`500` | 串口物理断开或底层句柄失效 | 提示用户重新插入设备并重新发起任务 |
 | `COMMAND_NOT_SUPPORTED` | `404` | 任务类型存在，但不支持该任务级命令 | 停止该命令，不得推断替代接口 |
+| `COMMAND_FAILED` | `4xx`/`5xx` | 任务级命令（如日志写入）执行失败的兜底错误码，当 runner 未返回更具体错误码时使用 | 展示 BKFIL 返回原因，必要时重新查询任务状态 |
 | `TASK_START_FAILED` | `500` | runner 启动任务时发生未预期异常 | 记录并失败退出 |
-| `INTERNAL_ERROR` | `500` | BKFIL 内部错误 | 记录并失败退出 |
+| `INTERNAL_ERROR` | `500`/事件 | BKFIL 内部错误；也用于任务执行中获取独占串口等阶段发生的未预期异常 | 记录并失败退出，不得当作 `PORT_BUSY` 轮询重试 |
+
+任务取消不作为上表的 `error.code` 返回：`POST /v1/tasks/{task_id}/cancel` 成功时返回 `ok=true`，任务最终取消结果通过 `task_cancelled` 事件（含 `reason`）表达，客户端应据事件而非某个 `error.code` 判断取消。
 
 常见 `reason`：
 
@@ -970,6 +1001,9 @@ AI/tool 行为要求：
 | `user_cancelled` | 用户或调用方取消 |
 | `exclusive_task_requested` | 共享串口任务因同端口独占任务请求而临时挂起 |
 | `exclusive_task_released` | 独占任务释放同端口后，共享串口任务开始恢复 |
+| `acquire_error` | 任务在获取独占串口阶段发生未预期异常（`task_failed`，错误码 `INTERNAL_ERROR`） |
+| `websocket_idle_timeout` | `serial_log` 任务在无事件 WebSocket 订阅者的宽限期后被自动取消（`task_cancelled`） |
+| `bkfil_mode_switched_to_factory` | BKFIL 从研发模式切换到工厂模式，交接串口并终止所有进行中的公共能力任务（`task_cancelled`） |
 
 ## AI/tool 行为要求
 

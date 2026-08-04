@@ -12,7 +12,7 @@ license: Apache-2.0
 # ARMINO 串口日志
 
 本 Skill 是 BKFIL 公共能力 API 客户端，只提交协议定义的 `serial_log` 任务意图，不直接访问串口或内部执行链路，也不启动、拉起、重启或守护 BKFIL 主程序。
-本 Skill 是自包含的：协议说明随 skill 存放在 `references/`，执行时不得依赖其它工程目录中的文档或源码。若同端口同时存在 `raw_task` 独占任务，以 BKFIL 的统一串口仲裁事件为准；本 skill 只展示挂起/恢复事实，不自行关闭或重开底层串口。
+协议说明存放在仓库 `shared/references/`，与本 skill 同属 `armino_skills` 仓库；不得依赖仓库外的 BKFIL 源码或其它工程目录。若同端口同时存在 `raw_task` 独占任务，以 BKFIL 的统一串口仲裁事件为准；本 skill 只展示挂起/恢复事实，不自行关闭或重开底层串口。
 
 ## 面向客户的沟通
 
@@ -25,10 +25,10 @@ license: Apache-2.0
 
 ## 协议参考
 
-使用本 skill 前，应先读取本 skill 内置的协议参考，确认公共 API 边界和 `serial_log` 任务行为：
+使用本 skill 前，应先读取仓库共享协议参考，确认公共 API 边界和 `serial_log` 任务行为：
 
-1. `references/README.md`：总体边界和职责。
-2. `references/api.md`：公共 API、`serial_log` 任务模型、日志写入、事件、取消和错误处理。
+1. `../shared/references/README.md`：总体边界和职责。
+2. `../shared/references/api.md`：公共 API、`serial_log` 任务模型、日志写入、事件、取消和错误处理。
 
 协议流程：
 
@@ -156,5 +156,5 @@ python3 "<SKILL_DIR>/scripts/log_adapter.py" --workspace <工作空间根> --por
 - 如果串口物理断开、reader 结束或底层写入失败，BKFIL 会推送 `disconnected`，skill 输出 `SYS | DISCONNECTED:<port>:<reason_code>:<message>` 并结束；用户或 AI/tool 需重新发起 `serial_log` 任务。
 - 事件订阅优先按 `BKFIL_MODE` 推导出的 API 地址 + `task_id` 拼接 `WS /v1/tasks/{task_id}/events`，返回的 `events_url` 仅作为等价备选。
 - 如果事件流关闭但未收到最终事件，会查询 `GET /v1/tasks/{task_id}`；任务仍 `running` / `pending` 时重连事件流，最终态按 `completed` / `failed` / `cancelled` 处理。
-- 不调用未在 `references/api.md` 定义的旧接口。
+- 不调用未在 `../shared/references/api.md` 定义的旧接口。
 - 不直接访问串口或 BKFIL 内部实现，不调用租约、端口快照、原始串口 WebSocket 或外部串口工具。

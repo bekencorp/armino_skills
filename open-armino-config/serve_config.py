@@ -42,13 +42,23 @@ SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 SCHEMA_PATH = os.path.join(SCRIPT_DIR, "schema.json")
 WEB_DIR = os.path.join(SCRIPT_DIR, "web")
 
+# 端口发现（契约 A/B）由 armino_skills 仓库内的共享模块统一实现，三个 skill 复用同一份逻辑。
+_SHARED_SCRIPTS = os.path.join(os.path.dirname(SCRIPT_DIR), "shared", "scripts")
+if _SHARED_SCRIPTS not in sys.path:
+    sys.path.insert(0, _SHARED_SCRIPTS)
+from bkfil_discovery import (  # noqa: E402
+    PORT_SCAN_COUNT,
+    PORT_SCAN_START,
+    discover_bkfil_port,
+)
+
 # SDK 默认下载目录名，需与 download-armino-sdk/scripts/download_sdk.py 的
 # DEFAULT_DIR_NAME 保持一致，使配置面板与下载 skill 使用同一套默认目录。
 DEFAULT_SDK_DIR_NAME = "bk_avdk_smp_sdk"
-DEFAULT_BKFIL_API_URL = "http://127.0.0.1:17631"
-BKFIL_API_PORT = 17631
+DEFAULT_BKFIL_HOST = "127.0.0.1"
 BKFIL_MIN_VERSION = "4.1.3"
 BKFIL_DOWNLOAD_URL = "https://dl.bekencorp.com/tools/bkfil/v4"
+# 连接可达后读取 /v1/capabilities 的超时（比端口发现的探测超时更宽松）。
 BKFIL_TEST_TIMEOUT = 5
 
 
@@ -163,8 +173,11 @@ def write_env_field(env_file, key, value, comment):
     _atomic_write(env_file, "\n".join(lines) + "\n")
 
 
-def resolve_bkfil_api_url(mode, remote_host):
-    """根据 BKFIL 连接字段解析 API 地址，与 flash/log adapter 约定一致。"""
+def resolve_bkfil_host(mode, remote_host):
+    """根据 BKFIL 连接字段解析主机地址；端口按契约 A 在端口段内发现。
+
+    与 flash/log adapter 约定一致：只确定主机，端口浮动。
+    """
     mode = (mode or "").strip().lower()
     remote_host = (remote_host or "").strip()
     if not mode:
@@ -172,13 +185,9 @@ def resolve_bkfil_api_url(mode, remote_host):
     if mode == "remote":
         if not remote_host:
             return None, None, "MISSING_REMOTE_HOST"
-        return (
-            mode,
-            "http://{}:{}".format(remote_host, BKFIL_API_PORT),
-            None,
-        )
+        return mode, remote_host, None
     if mode == "local":
-        return mode, DEFAULT_BKFIL_API_URL, None
+        return mode, DEFAULT_BKFIL_HOST, None
     return None, None, "INVALID_MODE"
 
 
@@ -191,7 +200,7 @@ def test_bkfil_connection(values):
     """探测 BKFIL /v1/capabilities，使用表单值而非已保存 env。"""
     if not isinstance(values, dict):
         values = {}
-    mode, api_url, err_code = resolve_bkfil_api_url(
+    mode, host, err_code = resolve_bkfil_host(
         values.get("BKFIL_MODE", ""),
         values.get("BKFIL_REMOTE_HOST", ""),
     )
@@ -199,6 +208,18 @@ def test_bkfil_connection(values):
         return {"ok": False, "code": err_code, "mode": mode or ""}
 
     port = str(values.get("BKFIL_PORT", "") or "").strip()
+    # 契约 A：在端口段内发现 BKFIL 实际端口（同时完成契约 B 身份校验）。
+    discovered = discover_bkfil_port("http", host)
+    if discovered is None:
+        last = PORT_SCAN_START + PORT_SCAN_COUNT - 1
+        return {
+            "ok": False,
+            "code": "UNREACHABLE",
+            "mode": mode,
+            "api_url": "http://{}:{}".format(host, PORT_SCAN_START),
+            "detail": "端口段 {}-{} 内未发现 BKFIL".format(PORT_SCAN_START, last),
+        }
+    api_url = "http://{}:{}".format(host, discovered)
     request = urllib.request.Request(
         api_url.rstrip("/") + "/v1/capabilities",
         method="GET",

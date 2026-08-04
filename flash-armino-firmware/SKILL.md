@@ -13,7 +13,7 @@ license: Apache-2.0
 # ARMINO 固件烧录
 
 本 Skill 是 BKFIL 公共能力 API 客户端，只提交协议定义的 `raw_task` 任务，不直接访问串口或内部执行链路，也不启动、拉起、重启或守护 BKFIL 主程序。
-本 Skill 是自包含的：协议说明和 `raw_task.args` 组装规则随 skill 存放在 `references/`，执行时不得依赖其它工程目录中的文档或源码。
+协议说明存放在仓库 `shared/references/`，`raw_task.args` 组装规则存放在本 skill 的 `references/raw-task-commands.md`；均属于 `armino_skills` 仓库，不得依赖仓库外的 BKFIL 源码或其它工程目录。
 
 ## 面向客户的沟通
 
@@ -35,10 +35,10 @@ license: Apache-2.0
 
 ## 协议参考
 
-使用 `raw-task` / `raw` 模式前，应先读取本 skill 内置的协议参考，确认公共 API 边界和 `raw_task.args` 组装方式：
+使用 `raw-task` / `raw` 模式前，应先读取仓库共享协议参考，确认公共 API 边界和 `raw_task.args` 组装方式：
 
-1. `references/README.md`：总体边界和职责。
-2. `references/api.md`：公共 API、任务模型、事件、文件上传/下载和错误处理。
+1. `../shared/references/README.md`：总体边界和职责。
+2. `../shared/references/api.md`：公共 API、任务模型、事件、文件上传/下载和错误处理。
 3. `references/raw-task-commands.md`：`raw_task.args` 的 `bk_loader` 子命令参数组装方式。
 4. `api.md` 约束公共 API 边界；`raw-task-commands.md` 只用于组装传给 BKFIL 托管 `bk_loader` 的参数数组。
 
@@ -63,12 +63,12 @@ WS /v1/tasks/{task_id}/events
 
 ## 本地 / 远程两种模式（`BKFIL_MODE`）
 
-BKFIL 连接配置与日志 skill 共用，由配置面板 `bkfil` 分组管理。脚本内部推导 BKFIL API 地址（端口固定 `17631`）：
+BKFIL 连接配置与日志 skill 共用，由配置面板 `bkfil` 分组管理。脚本内部推导 BKFIL API 主机；服务端口在 `17631`–`17640` 段内**并行探测**（身份用 `service==bkfil_ai_capability` 判定），**优先取 `state=available` 的最小端口**——段内可能同时有多个 BKFIL 实例（如低端口处于工厂模式、其余正常），须跳过工厂模式实例连到可用实例；仅当无任何可用实例时才回退到响应端口的最小者，让上层报出 `factory_mode` 等原因。端口发现逻辑由仓库内 `shared/scripts/bkfil_discovery.py` 统一实现，烧录 / 日志 / 配置面板三者共用：
 
 | 模式 | 用户配置 | 脚本内部 API 地址 |
 | --- | --- | --- |
-| `local`（默认） | `BKFIL_PORT` | `http://127.0.0.1:17631` |
-| `remote` | `BKFIL_REMOTE_HOST` + `BKFIL_PORT` | `http://<BKFIL_REMOTE_HOST>:17631` |
+| `local`（默认） | `BKFIL_PORT` | `http://127.0.0.1:<在 17631-17640 段内发现的端口>` |
+| `remote` | `BKFIL_REMOTE_HOST` + `BKFIL_PORT` | `http://<BKFIL_REMOTE_HOST>:<在 17631-17640 段内发现的端口>` |
 
 脚本会把本地 `all-app.bin` 通过 `POST /v1/files/upload?purpose=raw_input&name=all-app.bin` 上传给 BKFIL，使用 BKFIL 返回的本机 `path` 组装 `raw_task.args` 发起烧录。
 
@@ -106,7 +106,7 @@ python3 "<SKILL_DIR>/../open-armino-config/open_config.py" --workspace <工作�
 
 - `BKFIL_PORT` 为空：未指定 BKFIL 所在机器上的串口。
 - `MISSING_REMOTE_CONFIG`（remote 模式缺 `BKFIL_REMOTE_HOST`）：打开配置面板 `bkfil` 分组填写远程主机。
-- BKFIL 不可达：BKFIL 未启动、地址错误或 Windows 防火墙未放行 `17631`。
+- BKFIL 不可达：BKFIL 未启动、地址错误或 Windows 防火墙未放行端口段 `17631`–`17640`。
 
 CLI 传参（`--mode` / `--remote-host` / `--port` / `--baudrate` 等）同样会经脚本回填对应字段。
 
@@ -155,7 +155,7 @@ python3 "<SKILL_DIR>/scripts/flash_adapter.py" --workspace <工作空间根> --a
 
 - 无法连接 BKFIL 或 `state=unavailable` 时停止，并输出 `HINT:` 行（含 BKFIL 下载地址 <https://dl.bekencorp.com/tools/bkfil/v4>）：
   - **local 模式**：让用户确认**本机 BKFIL 已启动**（≥ 4.1.3）。
-  - **remote 模式**：让用户确认**远程机器上的 BKFIL 已启动**、`BKFIL_REMOTE_HOST` 正确、端口 17631 可达。
+  - **remote 模式**：让用户确认**远程机器上的 BKFIL 已启动**、`BKFIL_REMOTE_HOST` 正确、端口段 17631-17640 可达。
   - Skill 不会自行启动 BKFIL。
 - `raw_task`、`task_events`、`file_upload` 或 `file_download` 能力不可用时停止。`download` 需要 `file_upload`；输出型 `raw-task` 的读取产物可通过 BKFIL 返回的 artifact / `download_url`，或 `GET /v1/files/download?path=...` 取回。
 - 固件上传失败时停止；不得改用 SMB/scp/路径映射绕过 BKFIL 上传接口。
@@ -165,5 +165,5 @@ python3 "<SKILL_DIR>/scripts/flash_adapter.py" --workspace <工作空间根> --a
 - 如果 BKFIL 返回 `PORT_BUSY`，表示同端口已有不可抢占的独占任务；skill 必须停止并展示错误，不轮询抢占、不改走底层工具。
 - 事件订阅优先按推导出的 API 地址 + `task_id` 拼接 `WS /v1/tasks/{task_id}/events`，返回的 `events_url` 仅作为等价备选。
 - 如果事件流关闭但未收到最终事件，会查询 `GET /v1/tasks/{task_id}`；任务仍 `running` / `pending` 时重连事件流，最终态按 `completed` / `failed` / `cancelled` 处理。
-- 不调用未在 `references/api.md` 定义的旧接口。
+- 不调用未在 `../shared/references/api.md` 定义的旧接口。
 - 不调用任何 BKFIL 内部实现，不启动本地 `bk_loader`，不自行打开串口；`bk_loader` 只能由 BKFIL 托管 raw_task 启动。

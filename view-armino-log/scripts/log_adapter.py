@@ -1,4 +1,18 @@
 #!/usr/bin/env python3
+# Copyright 2026 BEKEN Corporation
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 """ARMINO serial log client for the BKFIL public task API."""
 
 from __future__ import annotations
@@ -22,6 +36,17 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
+
+# 端口发现（契约 A/B）由 armino_skills 仓库内的共享模块统一实现，三个 skill 复用同一份逻辑。
+_SHARED_SCRIPTS = Path(__file__).resolve().parents[2] / "shared" / "scripts"
+if str(_SHARED_SCRIPTS) not in sys.path:
+    sys.path.insert(0, str(_SHARED_SCRIPTS))
+from bkfil_discovery import (  # noqa: E402
+    BKFIL_SERVICE_ID,
+    PORT_SCAN_COUNT,
+    PORT_SCAN_START,
+    discover_bkfil_port,
+)
 
 
 DEFAULT_API_URL = "http://127.0.0.1:17631"
@@ -191,12 +216,35 @@ class LogTask:
 class BkfilApi:
     def __init__(self, base_url: str) -> None:
         self.base_url = base_url.rstrip("/")
+        parsed = urllib.parse.urlparse(self.base_url)
+        self._scheme = parsed.scheme or "http"
+        self._host = parsed.hostname or "127.0.0.1"
+        self._discovered = False
+
+    def _ensure_discovered(self) -> None:
+        """首次请求前，按契约 A 在端口段内发现实际端口并改写 base_url。"""
+        if self._discovered:
+            return
+        self._discovered = True
+        port = discover_bkfil_port(self._scheme, self._host)
+        if port is not None:
+            self.base_url = "{}://{}:{}".format(self._scheme, self._host, port)
 
     def capabilities(self) -> Dict[str, Any]:
         return self._request("GET", "/v1/capabilities")
 
     def require_capabilities(self, names: List[str]) -> Dict[str, Any]:
         data = self.capabilities()
+        if str(data.get("service") or "") != BKFIL_SERVICE_ID:
+            raise LogError(
+                "AI_CAPABILITY_UNAVAILABLE",
+                "连接到的服务不是 BKFIL（service={}）；请确认端口段 {}-{} 上运行的是 BKFIL".format(
+                    data.get("service"),
+                    PORT_SCAN_START,
+                    PORT_SCAN_START + PORT_SCAN_COUNT - 1,
+                ),
+                details={"capabilities": data},
+            )
         if str(data.get("state") or "") != "available":
             raise LogError(
                 "AI_CAPABILITY_UNAVAILABLE",
@@ -258,6 +306,7 @@ class BkfilApi:
     def _request(
         self, method: str, path: str, payload: Optional[Dict[str, Any]] = None
     ) -> Dict[str, Any]:
+        self._ensure_discovered()
         body = None
         headers: Dict[str, str] = {}
         if payload is not None:

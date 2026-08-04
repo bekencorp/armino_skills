@@ -1,4 +1,18 @@
 #!/usr/bin/env python3
+# Copyright 2026 BEKEN Corporation
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 """ARMINO flash client for the BKFIL public task API."""
 
 from __future__ import annotations
@@ -18,6 +32,17 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
+# 端口发现（契约 A/B）由 armino_skills 仓库内的共享模块统一实现，三个 skill 复用同一份逻辑。
+_SHARED_SCRIPTS = Path(__file__).resolve().parents[2] / "shared" / "scripts"
+if str(_SHARED_SCRIPTS) not in sys.path:
+    sys.path.insert(0, str(_SHARED_SCRIPTS))
+from bkfil_discovery import (  # noqa: E402
+    BKFIL_SERVICE_ID,
+    PORT_SCAN_COUNT,
+    PORT_SCAN_START,
+    discover_bkfil_port,
+)
+
 
 DEFAULT_API_URL = "http://127.0.0.1:17631"
 BKFIL_PORT = 17631
@@ -31,6 +56,20 @@ DEFAULT_ERASE = "auto"
 EXIT_OK = 0
 EXIT_ERROR = 1
 EXIT_CONFIG = 2
+
+# 新增字段写回 env 时附带的注释，与配置面板 schema.json 的 help 文案保持一致，
+# 保证无论由面板还是本脚本写入，env 排版都统一（空行 + 注释 + KEY=value）。
+FIELD_COMMENTS = {
+    "CHIP": "必选。决定编译/烧录的目标芯片，以及固件产物目录 build/<chip>/。",
+    "BKFIL_MODE": "local：板子接在本机，BKFIL 也运行在本机。remote：板子接在另一台电脑，BKFIL 运行在那台电脑上（需填远程主机地址）。烧录与看日志共用此设置。",
+    "BKFIL_REMOTE_HOST": "运行 BKFIL 且板子所接的那台电脑的 IP 或主机名。请确认 BKFIL 已启动，且防火墙放行端口段 17631-17640（BKFIL 在该段内取第一个可用端口）。",
+    "BKFIL_PORT": "板子所接串口在 BKFIL 所在电脑上的名称。Windows 如 COM8，Linux 如 /dev/ttyUSB0。看日志默认复用此串口。",
+    "FLASH_BAUDRATE": "烧录固件时的下载波特率，默认 1500000。一般保持默认即可；烧录失败时可尝试调低。",
+    "FLASH_RESET_BAUDRATE": "烧录复位波特率，默认 115200。一般无需修改。",
+    "FLASH_START_ADDR": "烧录文件起始地址，默认 0x00000000。",
+    "FLASH_ERASE": "擦除策略：none / auto / bin / all，默认 auto。",
+    "FLASH_REBOOT": "烧录后是否重启设备，true / false，默认 true。",
+}
 
 
 def find_workspace_dir(explicit: str = "") -> Path:
@@ -130,6 +169,12 @@ class Config:
                 replaced = True
                 break
         if not replaced:
+            # 新增字段：追加空行分隔 + 注释 + KEY=value，与配置面板写入风格一致。
+            if lines and lines[-1].strip() != "":
+                lines.append("")
+            comment = FIELD_COMMENTS.get(key)
+            if comment:
+                lines.append("# {}".format(comment))
             lines.append("{}={}".format(key, value))
         self.env_file.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
@@ -155,12 +200,35 @@ class RawTask:
 class BkfilApi:
     def __init__(self, base_url: str) -> None:
         self.base_url = base_url.rstrip("/")
+        parsed = urllib.parse.urlparse(self.base_url)
+        self._scheme = parsed.scheme or "http"
+        self._host = parsed.hostname or "127.0.0.1"
+        self._discovered = False
+
+    def _ensure_discovered(self) -> None:
+        """首次请求前，按契约 A 在端口段内发现实际端口并改写 base_url。"""
+        if self._discovered:
+            return
+        self._discovered = True
+        port = discover_bkfil_port(self._scheme, self._host)
+        if port is not None:
+            self.base_url = "{}://{}:{}".format(self._scheme, self._host, port)
 
     def capabilities(self) -> Dict[str, Any]:
         return self._request("GET", "/v1/capabilities")
 
     def require_capabilities(self, names: List[str]) -> Dict[str, Any]:
         data = self.capabilities()
+        if str(data.get("service") or "") != BKFIL_SERVICE_ID:
+            raise FlashError(
+                "AI_CAPABILITY_UNAVAILABLE",
+                "连接到的服务不是 BKFIL（service={}）；请确认端口段 {}-{} 上运行的是 BKFIL".format(
+                    data.get("service"),
+                    PORT_SCAN_START,
+                    PORT_SCAN_START + PORT_SCAN_COUNT - 1,
+                ),
+                details={"capabilities": data},
+            )
         if str(data.get("state") or "") != "available":
             raise FlashError(
                 "AI_CAPABILITY_UNAVAILABLE",
@@ -186,6 +254,7 @@ class BkfilApi:
         return data
 
     def upload_file(self, firmware: str) -> str:
+        self._ensure_discovered()
         file_path = Path(firmware)
         query = urllib.parse.urlencode({"purpose": "raw_input", "name": file_path.name})
         upload_path = "/v1/files/upload?{}".format(query)
@@ -260,6 +329,7 @@ class BkfilApi:
     def _request(
         self, method: str, path: str, payload: Optional[Dict[str, Any]] = None
     ) -> Dict[str, Any]:
+        self._ensure_discovered()
         body = None
         headers: Dict[str, str] = {}
         if payload is not None:
@@ -953,8 +1023,13 @@ def connection_hint(api_url: str) -> str:
     host = (parsed.hostname or "").lower()
     if host not in {"127.0.0.1", "localhost", "::1"}:
         return (
-            "请确认目标机器上的 BKFIL 桌面程序已启动（≥{}），主机地址正确，且端口 {} 可达。{}"
-        ).format(BKFIL_MIN_VERSION, BKFIL_PORT, download_tip)
+            "请确认目标机器上的 BKFIL 桌面程序已启动（≥{}），主机地址正确，且端口段 {}-{} 可达。{}"
+        ).format(
+            BKFIL_MIN_VERSION,
+            PORT_SCAN_START,
+            PORT_SCAN_START + PORT_SCAN_COUNT - 1,
+            download_tip,
+        )
     return (
         "请确认本机 BKFIL 桌面程序已启动（≥{}，不是在浏览器中打开）。{}"
         "若板子接在另一台机器上，请在配置面板选择 remote 并填写 BKFIL_REMOTE_HOST（--focus bkfil）。"
